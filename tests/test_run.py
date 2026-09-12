@@ -25,6 +25,7 @@ def test_run_record_serializes():
 
     run = RunRecord(
         run_id=generate_run_id(),
+        trace_id=generate_run_id(),
         started_at=datetime.now(timezone.utc),
         prompt="hello",
         result=result,
@@ -33,6 +34,9 @@ def test_run_record_serializes():
     data = run.to_dict()
 
     assert data["run_id"] == run.run_id
+    assert data["trace_id"] == run.trace_id
     assert data["prompt"] == "hello"
+    assert data["status"] == "success"
     assert data["result"]["model"] == "qwen3:4b"
+    assert data["result"]["provider"] == "ollama"
     assert data["result"]["completion_tokens"] == 10

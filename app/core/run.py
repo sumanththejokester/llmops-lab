@@ -8,6 +8,8 @@ from app.models.result import GenerationResult
 @dataclass
 class RunRecord:
     run_id: str
+    trace_id: str
+
     started_at: datetime
 
     prompt: str

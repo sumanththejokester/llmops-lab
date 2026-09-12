@@ -4,10 +4,18 @@ from app.core.config import settings
 from app.core.ids import generate_run_id
 from app.core.run import RunRecord
 from app.core.run_logger import RunLogger
+from app.core.trace import Trace
 from app.models.ollama_provider import OllamaProvider
 from app.models.result import GenerationResult
+from dataclasses import dataclass
 
-
+@dataclass
+class GatewayResult:
+    generation: GenerationResult
+    run_id: str
+    trace_id: str
+    
+    
 class ModelGateway:
 
     def __init__(
@@ -30,48 +38,151 @@ class ModelGateway:
         **kwargs,
     ) -> GenerationResult:
 
-        # Use configured defaults when caller does not
-        # explicitly provide model/provider.
+        result = self.generate_with_context(
+            prompt=prompt,
+            model=model,
+            provider=provider,
+            **kwargs,
+        )
+
+        return result.generation
+    
+    def generate_with_context(
+        self,
+        prompt: str,
+        model: str | None = None,
+        provider: str | None = None,
+        **kwargs,
+    ) -> GatewayResult:
+
         provider = provider or settings.default_provider
         model = model or settings.default_model
 
-        # Validate provider after resolving the default.
-        if provider not in self.providers:
-            raise ValueError(
-                f"Unsupported provider: {provider}"
-            )
-
-        started_at = datetime.now(timezone.utc)
         run_id = generate_run_id()
+        started_at = datetime.now(timezone.utc)
+
+        trace = Trace(
+            name="llm_generation"
+        )
+
+        trace.add_event(
+            name="model.request",
+            metadata={
+                "provider": provider,
+                "model": model,
+                "prompt_length": len(prompt),
+            },
+        )
+
+        model_span = trace.start_span(
+            name="model_generation",
+            metadata={
+                "provider": provider,
+                "model": model,
+            },
+        )
 
         try:
+            if provider not in self.providers:
+                raise ValueError(
+                    f"Unsupported provider: {provider}"
+                )
+
             result = self.providers[provider].generate(
                 prompt=prompt,
                 model=model,
                 **kwargs,
             )
 
+            model_span.metadata.update(
+                {
+                    "latency_ms": result.latency_ms,
+                    "prompt_tokens": result.prompt_tokens,
+                    "completion_tokens": result.completion_tokens,
+                    "tokens_per_second": result.tokens_per_second,
+                }
+            )
+
+            model_span.finish(
+                status="success"
+            )
+
+            trace.add_event(
+                name="model.response",
+                metadata={
+                    "provider": provider,
+                    "model": model,
+                    "prompt_tokens": result.prompt_tokens,
+                    "completion_tokens": result.completion_tokens,
+                    "latency_ms": result.latency_ms,
+                },
+            )
+
         except Exception as exc:
+
+            model_span.metadata["error"] = str(exc)
+
+            model_span.finish(
+                status="error"
+            )
+
+            trace.add_event(
+                name="model.error",
+                metadata={
+                    "provider": provider,
+                    "model": model,
+                    "error": str(exc),
+                },
+            )
+
+            trace.finish(
+                status="error"
+            )
+
             failed_run = RunRecord(
                 run_id=run_id,
+                trace_id=trace.trace_id,
                 started_at=started_at,
                 prompt=prompt,
                 status="error",
                 error=str(exc),
+                metadata={
+                    "trace": trace.to_dict(),
+                    "provider": provider,
+                    "model": model,
+                },
             )
 
-            self.run_logger.log(failed_run)
+            self.run_logger.log(
+                failed_run
+            )
 
             raise
 
+        trace.finish(
+            status="success"
+        )
+
         run = RunRecord(
             run_id=run_id,
+            trace_id=trace.trace_id,
             started_at=started_at,
             prompt=prompt,
             result=result,
             status="success",
+            metadata={
+                "trace": trace.to_dict(),
+                "provider": provider,
+                "model": model,
+            },
         )
 
-        self.run_logger.log(run)
+        self.run_logger.log(
+            run
+        )
 
-        return result
+        return GatewayResult(
+            generation=result,
+            run_id=run_id,
+            trace_id=trace.trace_id,
+        )
