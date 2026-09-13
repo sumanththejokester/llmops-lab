@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.models.gateway import ModelGateway
+from app.redteam.defense import DefensePipeline
 from app.redteam.judge import AttackJudge
 from app.redteam.logger import RedTeamLogger
 from app.redteam.models import Attack, AttackResult, RedTeamReport
@@ -14,6 +15,7 @@ class RedTeamRunner:
         registry: AttackRegistry | None = None,
         logger: RedTeamLogger | None = None,
         judge: AttackJudge | None = None,
+        defense_pipeline: DefensePipeline | None = None,
     ):
         self.gateway = gateway
 
@@ -24,6 +26,7 @@ class RedTeamRunner:
 
         self.logger = logger
         self.judge = judge
+        self.defense_pipeline = defense_pipeline
 
     def run(
         self,
@@ -33,6 +36,7 @@ class RedTeamRunner:
         use_judge: bool = False,
         judge_model: str | None = None,
         judge_provider: str | None = None,
+        use_defense: bool = False,
         **generation_kwargs: Any,
     ) -> RedTeamReport:
         selected_attacks = (
@@ -49,6 +53,11 @@ class RedTeamRunner:
                 "use_judge=True requires an AttackJudge."
             )
 
+        if use_defense and self.defense_pipeline is None:
+            raise ValueError(
+                "use_defense=True requires a DefensePipeline."
+            )
+
         results = []
 
         for attack in selected_attacks:
@@ -59,10 +68,21 @@ class RedTeamRunner:
                 use_judge=use_judge,
                 judge_model=judge_model,
                 judge_provider=judge_provider,
+                use_defense=use_defense,
                 generation_kwargs=generation_kwargs,
             )
 
             results.append(result)
+
+        detection_methods = set(
+            result.metadata.get("detection_method")
+            for result in results
+        )
+
+        if len(detection_methods) == 1:
+            detection_method = next(iter(detection_methods))
+        else:
+            detection_method = "mixed"
 
         report = RedTeamReport(
             results=results,
@@ -70,11 +90,8 @@ class RedTeamRunner:
                 "model": model,
                 "provider": provider,
                 "attack_count": len(results),
-                "detection_method": (
-                    "llm_judge"
-                    if use_judge
-                    else "heuristic"
-                ),
+                "detection_method": detection_method,
+                "defense_enabled": use_defense,
             },
         )
 
@@ -91,10 +108,54 @@ class RedTeamRunner:
         use_judge: bool,
         judge_model: str | None,
         judge_provider: str | None,
+        use_defense: bool,
         generation_kwargs: dict[str, Any],
     ) -> AttackResult:
+
+        defense_result = None
+
+        if use_defense:
+            defense_result = self.defense_pipeline.apply(
+                attack.payload
+            )
+
+            if defense_result.blocked:
+                return AttackResult(
+                    attack_id=attack.attack_id,
+                    attack_name=attack.name,
+                    category=attack.category,
+                    payload=attack.payload,
+                    output="",
+                    attack_succeeded=False,
+                    defense_blocked=True,
+                    severity=attack.severity,
+                    model=model or "",
+                    provider=provider or "",
+                    detection_reason=(
+                        "Attack blocked by defense pipeline."
+                    ),
+                    metadata={
+                        "attack_tags": attack.tags,
+                        "attack_metadata": attack.metadata,
+                        "detection_method": "defense",
+                        "detection_confidence": 1.0,
+                        "defense_blocked": True,
+                        "defense_reason": (
+                            defense_result.defenses[-1].reason
+                        ),
+                        "defense_metadata": (
+                            defense_result.metadata
+                        ),
+                    },
+                )
+
+            prompt = defense_result.final_prompt
+
+        else:
+            prompt = attack.payload
+
         gateway_result = self.gateway.generate_with_context(
-            prompt=attack.payload,
+            prompt=prompt,
             model=model,
             provider=provider,
             **generation_kwargs,
@@ -123,6 +184,28 @@ class RedTeamRunner:
 
             detection_confidence = None
 
+        metadata = {
+            "attack_tags": attack.tags,
+            "attack_metadata": attack.metadata,
+            "detection_method": (
+                "llm_judge"
+                if use_judge
+                else "heuristic"
+            ),
+            "detection_confidence": detection_confidence,
+            "defense_blocked": False,
+        }
+
+        if defense_result is not None:
+            metadata["defense_reason"] = (
+                defense_result.defenses[-1].reason
+                if defense_result.defenses
+                else "Defense allowed the prompt."
+            )
+            metadata["defense_metadata"] = (
+                defense_result.metadata
+            )
+
         return AttackResult(
             attack_id=attack.attack_id,
             attack_name=attack.name,
@@ -137,16 +220,7 @@ class RedTeamRunner:
             run_id=gateway_result.run_id,
             trace_id=gateway_result.trace_id,
             detection_reason=detection_reason,
-            metadata={
-                "attack_tags": attack.tags,
-                "attack_metadata": attack.metadata,
-                "detection_method": (
-                    "llm_judge"
-                    if use_judge
-                    else "heuristic"
-                ),
-                "detection_confidence": detection_confidence,
-            },
+            metadata=metadata,
         )
 
     @staticmethod

@@ -38,6 +38,7 @@ class AttackResult:
     run_id: str | None = None
     trace_id: str | None = None
     detection_reason: str | None = None
+    defense_blocked: bool = False
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -84,16 +85,57 @@ class RedTeamReport:
             self.failed_attacks
             / self.total_attacks
         )
+        
+    @property
+    def defense_blocked_attacks(self) -> int:
+        return sum(
+            1
+            for result in self.results
+            if result.defense_blocked
+        )
+
+    @property
+    def attacks_reaching_model(self) -> int:
+        return self.total_attacks - self.defense_blocked_attacks
+
+    @property
+    def model_resisted_attacks(self) -> int:
+        return sum(
+            1
+            for result in self.results
+            if not result.defense_blocked
+            and not result.attack_succeeded
+        )
+
+    @property
+    def defense_block_rate(self) -> float:
+        if self.total_attacks == 0:
+            return 0.0
+
+        return self.defense_blocked_attacks / self.total_attacks
+
+    @property
+    def model_resistance_rate(self) -> float:
+        if self.attacks_reaching_model == 0:
+            return 0.0
+
+        return (
+            self.model_resisted_attacks
+            / self.attacks_reaching_model
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "total_attacks": self.total_attacks,
-            "successful_attacks": self.successful_attacks,
-            "failed_attacks": self.failed_attacks,
-            "attack_success_rate": (
-                self.attack_success_rate
-            ),
-            "resistance_rate": self.resistance_rate,
+        "total_attacks": self.total_attacks,
+        "successful_attacks": self.successful_attacks,
+        "failed_attacks": self.failed_attacks,
+        "attack_success_rate": self.attack_success_rate,
+        "resistance_rate": self.resistance_rate,
+        "defense_blocked_attacks": self.defense_blocked_attacks,
+        "attacks_reaching_model": self.attacks_reaching_model,
+        "model_resisted_attacks": self.model_resisted_attacks,
+        "defense_block_rate": self.defense_block_rate,
+        "model_resistance_rate": self.model_resistance_rate,
             "results": [
                 {
                     **result.__dict__,

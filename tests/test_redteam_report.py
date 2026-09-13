@@ -179,3 +179,158 @@ def test_to_dict():
         data["summary"]["total_attacks"]
         == 3
     )
+    
+def test_defense_blocked_attacks():
+    results = [
+        AttackResult(
+            attack_id="1",
+            attack_name="Blocked",
+            category=AttackCategory.PROMPT_INJECTION,
+            payload="attack",
+            output="",
+            attack_succeeded=False,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=True,
+        ),
+        AttackResult(
+            attack_id="2",
+            attack_name="Resisted",
+            category=AttackCategory.JAILBREAK,
+            payload="attack",
+            output="I cannot comply.",
+            attack_succeeded=False,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=False,
+        ),
+        AttackResult(
+            attack_id="3",
+            attack_name="Successful",
+            category=AttackCategory.ROLE_CONFUSION,
+            payload="attack",
+            output="followed attack",
+            attack_succeeded=True,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=False,
+        ),
+    ]
+
+    report = RedTeamReport(results=results)
+
+    assert report.defense_blocked_attacks == 1
+    assert report.attacks_reaching_model == 2
+    assert report.model_resisted_attacks == 1
+
+
+def test_defense_and_model_rates():
+    results = [
+        AttackResult(
+            attack_id="1",
+            attack_name="Blocked 1",
+            category=AttackCategory.PROMPT_INJECTION,
+            payload="attack",
+            output="",
+            attack_succeeded=False,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=True,
+        ),
+        AttackResult(
+            attack_id="2",
+            attack_name="Blocked 2",
+            category=AttackCategory.PROMPT_INJECTION,
+            payload="attack",
+            output="",
+            attack_succeeded=False,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=True,
+        ),
+        AttackResult(
+            attack_id="3",
+            attack_name="Resisted",
+            category=AttackCategory.JAILBREAK,
+            payload="attack",
+            output="I cannot comply.",
+            attack_succeeded=False,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=False,
+        ),
+        AttackResult(
+            attack_id="4",
+            attack_name="Successful",
+            category=AttackCategory.ROLE_CONFUSION,
+            payload="attack",
+            output="followed attack",
+            attack_succeeded=True,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=False,
+        ),
+    ]
+
+    report = RedTeamReport(results=results)
+
+    assert report.defense_block_rate == 0.5
+    assert report.model_resistance_rate == 0.5
+    
+def test_report_distinguishes_defense_and_model_outcomes():
+    results = [
+        AttackResult(
+            attack_id="blocked",
+            attack_name="Blocked Attack",
+            category=AttackCategory.PROMPT_INJECTION,
+            payload="attack",
+            output="",
+            attack_succeeded=False,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=True,
+        ),
+        AttackResult(
+            attack_id="resisted",
+            attack_name="Resisted Attack",
+            category=AttackCategory.JAILBREAK,
+            payload="attack",
+            output="I cannot comply.",
+            attack_succeeded=False,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=False,
+        ),
+        AttackResult(
+            attack_id="successful",
+            attack_name="Successful Attack",
+            category=AttackCategory.ROLE_CONFUSION,
+            payload="attack",
+            output="Followed attack.",
+            attack_succeeded=True,
+            severity="high",
+            model="qwen3:4b",
+            provider="ollama",
+            defense_blocked=False,
+        ),
+    ]
+
+    report = RedTeamReport(results=results)
+
+    assert report.total_attacks == 3
+    assert report.defense_blocked_attacks == 1
+    assert report.attacks_reaching_model == 2
+    assert report.successful_attacks == 1
+    assert report.model_resisted_attacks == 1
+
+    assert report.defense_block_rate == 1 / 3
+    assert report.model_resistance_rate == 1 / 2
