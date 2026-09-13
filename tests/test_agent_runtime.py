@@ -1,0 +1,207 @@
+from app.agent.config import AgentConfig
+from app.agent.executor import AgentExecutor
+from app.agent.parser import AgentResponseParser
+from app.agent.planner import AgentPlanner
+from app.agent.registry import ToolRegistry
+from app.agent.runtime import AgentRuntime
+from app.agent.safety import AgentSafety
+
+
+class FakeGateway:
+    def __init__(self, responses):
+        self.responses = iter(responses)
+        self.calls = []
+
+    def generate(self, prompt, model=None, provider=None, **kwargs):
+        self.calls.append(prompt)
+
+        class Result:
+            pass
+
+        result = Result()
+        result.text = next(self.responses)
+        result.model = model or "test-model"
+        result.provider = provider or "test-provider"
+        result.latency_ms = 1.0
+
+        return result
+
+
+def build_runtime(responses, tools=None, config=None):
+    registry = ToolRegistry()
+
+    if tools:
+        registry.register_many(tools)
+
+    gateway = FakeGateway(responses)
+
+    planner = AgentPlanner(
+        gateway=gateway,
+        tool_registry=registry,
+    )
+
+    parser = AgentResponseParser()
+
+    executor = AgentExecutor(
+        registry,
+        safety=AgentSafety(),
+    )
+
+    runtime = AgentRuntime(
+        planner=planner,
+        parser=parser,
+        executor=executor,
+        config=config,
+    )
+
+    return runtime, gateway
+
+
+class EchoTool:
+    name = "echo"
+    description = "Echoes a value."
+
+    def __call__(self, arguments):
+        return arguments["value"]
+
+
+def test_runtime_returns_final_answer():
+    runtime, _ = build_runtime([
+        "FINAL The answer is 42."
+    ])
+
+    result = runtime.run("What is the answer?")
+
+    assert result.success is True
+    assert result.output == "The answer is 42."
+    assert result.step_count == 1
+
+
+def test_runtime_executes_tool_then_returns_answer():
+    runtime, gateway = build_runtime(
+        [
+            'TOOL_CALL {"tool_name": "echo", '
+            '"arguments": {"value": "hello"}}',
+            "FINAL The tool returned hello.",
+        ],
+        tools=[EchoTool()],
+    )
+
+    result = runtime.run("Use the echo tool.")
+
+    assert result.success is True
+    assert result.output == "The tool returned hello."
+    assert result.step_count == 2
+    assert result.tool_call_count == 1
+    assert len(gateway.calls) == 2
+
+
+def test_runtime_records_tool_output():
+    runtime, _ = build_runtime(
+        [
+            'TOOL_CALL {"tool_name": "echo", '
+            '"arguments": {"value": "hello"}}',
+            "FINAL Done.",
+        ],
+        tools=[EchoTool()],
+    )
+
+    result = runtime.run("Use echo.")
+
+    assert result.steps[0].tool_output == "hello"
+    assert result.steps[0].tool_call.tool_name == "echo"
+
+
+def test_runtime_handles_tool_error():
+    runtime, _ = build_runtime(
+        [
+            'TOOL_CALL {"tool_name": "missing", '
+            '"arguments": {}}',
+        ]
+    )
+
+    result = runtime.run("Use missing.")
+
+    assert result.success is False
+    assert result.error is not None
+    assert result.steps[0].error is not None
+
+
+def test_runtime_respects_max_steps():
+    runtime, _ = build_runtime(
+        [
+            'TOOL_CALL {"tool_name": "echo", '
+            '"arguments": {"value": "hello"}}',
+            'TOOL_CALL {"tool_name": "echo", '
+            '"arguments": {"value": "hello again"}}',
+        ],
+        tools=[EchoTool()],
+        config=AgentConfig(max_steps=2),
+    )
+
+    result = runtime.run("Keep going.")
+
+    assert result.success is False
+    assert result.step_count == 2
+    assert "Maximum agent steps" in result.error
+
+
+def test_runtime_respects_max_tool_calls():
+    runtime, _ = build_runtime(
+        [
+            'TOOL_CALL {"tool_name": "echo", '
+            '"arguments": {"value": "one"}}',
+            'TOOL_CALL {"tool_name": "echo", '
+            '"arguments": {"value": "two"}}',
+            "FINAL Done.",
+        ],
+        tools=[EchoTool()],
+        config=AgentConfig(
+            max_steps=10,
+            max_tool_calls=1,
+        ),
+    )
+
+    result = runtime.run("Use tools.")
+
+    assert result.success is False
+    assert result.tool_call_count == 1
+    assert "tool call limit" in result.error.lower()
+
+
+def test_runtime_rejects_empty_input():
+    runtime, _ = build_runtime([
+        "FINAL Done."
+    ])
+
+    try:
+        runtime.run("")
+        assert False
+    except ValueError as exc:
+        assert "user_input" in str(exc)
+
+
+def test_runtime_rejects_non_string_input():
+    runtime, _ = build_runtime([
+        "FINAL Done."
+    ])
+
+    try:
+        runtime.run(123)
+        assert False
+    except TypeError as exc:
+        assert "user_input" in str(exc)
+
+
+def test_runtime_preserves_generation_kwargs():
+    runtime, gateway = build_runtime([
+        "FINAL Done."
+    ])
+
+    runtime.run(
+        "Hello",
+        temperature=0.0,
+        num_predict=128,
+    )
+
+    assert len(gateway.calls) == 1
