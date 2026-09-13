@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Any
 
 from app.core.config import settings
 from app.core.ids import generate_run_id
@@ -7,7 +8,13 @@ from app.core.run import RunRecord
 from app.core.run_logger import RunLogger
 from app.core.trace import Trace
 from app.models.ollama_provider import OllamaProvider
+from app.models.registry import ModelRegistry
 from app.models.result import GenerationResult
+from app.models.router import (
+    RoutingDecision,
+    RoutingRequest,
+)
+from app.models.router_service import ModelRouter
 
 
 @dataclass
@@ -17,28 +24,39 @@ class GatewayResult:
     trace_id: str
 
 
-class ModelGateway:
+@dataclass
+class RoutedGatewayResult:
+    generation: GenerationResult
+    run_id: str
+    trace_id: str
+    routing_decision: RoutingDecision
 
+
+class ModelGateway:
     def __init__(
         self,
         run_logger: RunLogger | None = None,
+        router: ModelRouter | None = None,
     ):
         self.providers = {
-            "ollama": OllamaProvider(),
+            "ollama": OllamaProvider()
         }
 
-        self.run_logger = run_logger or RunLogger(
-            settings.run_log_path
+        self.run_logger = (
+            run_logger
+            if run_logger is not None
+            else RunLogger(settings.run_log_path)
         )
+
+        self.router = router
 
     def generate(
         self,
         prompt: str,
         model: str | None = None,
         provider: str | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> GenerationResult:
-
         result = self.generate_with_context(
             prompt=prompt,
             model=model,
@@ -53,12 +71,58 @@ class ModelGateway:
         prompt: str,
         model: str | None = None,
         provider: str | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> GatewayResult:
-
         provider = provider or settings.default_provider
         model = model or settings.default_model
 
+        return self._generate(
+            prompt=prompt,
+            model=model,
+            provider=provider,
+            **kwargs,
+        )
+
+    def generate_routed(
+        self,
+        prompt: str,
+        routing_request: RoutingRequest | None = None,
+        **generation_kwargs: Any,
+    ) -> RoutedGatewayResult:
+        if self.router is None:
+            raise ValueError(
+                "generate_routed requires a configured ModelRouter."
+            )
+
+        request = (
+            routing_request
+            if routing_request is not None
+            else RoutingRequest(prompt=prompt)
+        )
+
+        decision = self.router.route(request)
+
+        gateway_result = self._generate(
+            prompt=prompt,
+            model=decision.model,
+            provider=decision.provider,
+            **generation_kwargs,
+        )
+
+        return RoutedGatewayResult(
+            generation=gateway_result.generation,
+            run_id=gateway_result.run_id,
+            trace_id=gateway_result.trace_id,
+            routing_decision=decision,
+        )
+
+    def _generate(
+        self,
+        prompt: str,
+        model: str,
+        provider: str,
+        **kwargs: Any,
+    ) -> GatewayResult:
         run_id = generate_run_id()
         started_at = datetime.now(timezone.utc)
 
@@ -89,7 +153,9 @@ class ModelGateway:
                     f"Unsupported provider: {provider}"
                 )
 
-            generation = self.providers[provider].generate(
+            generation = self.providers[
+                provider
+            ].generate(
                 prompt=prompt,
                 model=model,
                 **kwargs,
