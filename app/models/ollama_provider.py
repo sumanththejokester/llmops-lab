@@ -3,11 +3,14 @@ from datetime import datetime, timezone
 
 import ollama
 
+from app.core.config import settings
 from app.models.provider import ModelProvider
 from app.models.result import GenerationResult
 
 
 class OllamaProvider(ModelProvider):
+    def __init__(self):
+        self.client = ollama.Client(host=settings.ollama_host)
 
     def generate(
         self,
@@ -15,10 +18,29 @@ class OllamaProvider(ModelProvider):
         model: str,
         **kwargs,
     ) -> GenerationResult:
-
         start_time = time.perf_counter()
 
-        response = ollama.chat(
+        options = kwargs.pop("options", {}).copy()
+
+        option_names = {
+            "temperature",
+            "num_predict",
+            "top_k",
+            "top_p",
+            "min_p",
+            "seed",
+            "repeat_penalty",
+            "repeat_last_n",
+            "num_ctx",
+            "num_batch",
+            "num_gpu",
+        }
+
+        for name in option_names:
+            if name in kwargs:
+                options[name] = kwargs.pop(name)
+
+        response = self.client.chat(
             model=model,
             messages=[
                 {
@@ -26,6 +48,7 @@ class OllamaProvider(ModelProvider):
                     "content": prompt,
                 }
             ],
+            options=options,
             **kwargs,
         )
 
