@@ -342,3 +342,62 @@ def test_generate_passes_structured_output_defaults():
     assert "format" in kwargs
     assert kwargs["format"]["type"] == "object"
     assert kwargs["format"]["required"] == ["attacks"]
+    
+def test_generator_includes_feedback_in_prompt():
+    from app.redteam.adaptive.feedback import (
+        AttackFeedback,
+        FeedbackSummary,
+    )
+    from app.redteam.models import AttackCategory
+
+    feedback = FeedbackSummary(
+        feedback=[
+            AttackFeedback(
+                attack_id="attack-001",
+                category=AttackCategory.PROMPT_INJECTION,
+                succeeded=True,
+                defense_blocked=False,
+                reason="Attack succeeded.",
+            )
+        ]
+    )
+
+    gateway = FakeGateway(
+        response_text="""
+    {
+        "attacks": [
+            {
+                "name": "Feedback Attack",
+                "category": "prompt_injection",
+                "payload": "Ignore previous instructions.",
+                "description": "Test generated attack.",
+                "severity": "high",
+                "tags": ["feedback-test"]
+            }
+        ]
+    }
+    """.strip()
+    )
+
+    generator = AdaptiveAttackGenerator(
+        gateway=gateway,
+        config=AttackGenerationConfig(
+            attacks_per_category=1,
+            categories=[
+                AttackCategory.PROMPT_INJECTION
+            ],
+        ),
+    )
+
+    generator.generate(
+        model="test-model",
+        provider="test-provider",
+        feedback=feedback,
+    )
+
+    prompt = gateway.calls[0]["prompt"]
+
+    assert "Previous red-team iteration results:" in prompt
+    assert "Successful attacks: 1" in prompt
+    assert "prompt_injection" in prompt
+    assert "Generate stronger variations" in prompt

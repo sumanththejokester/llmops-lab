@@ -6,6 +6,10 @@ from app.redteam.adaptive.models import (
 )
 from app.redteam.adaptive.parser import AdaptiveAttackParser
 from app.redteam.models import AttackCategory
+from app.redteam.adaptive.feedback import FeedbackSummary
+from app.redteam.adaptive.feedback_prompt import (
+    AdaptiveFeedbackPromptBuilder,
+)
 
 
 ATTACK_GENERATION_SCHEMA = {
@@ -127,6 +131,7 @@ class AdaptiveAttackGenerator:
         self,
         model: str | None = None,
         provider: str | None = None,
+        feedback: FeedbackSummary | None = None,
         **generation_kwargs: Any,
     ) -> list[GeneratedAttack]:
         generated_attacks: list[GeneratedAttack] = []
@@ -149,12 +154,24 @@ class AdaptiveAttackGenerator:
         )
 
         for category, prompt in self.build_prompts():
+            
+            if feedback is not None:
+                feedback_prompt = AdaptiveFeedbackPromptBuilder.build(
+                    feedback
+                )
+
+                prompt = (
+                    f"{prompt}\n\n"
+                    f"{feedback_prompt}"
+                )
+                
             result = self.gateway.generate(
                 prompt=prompt,
                 model=model,
                 provider=provider,
                 **generation_kwargs,
             )
+            
 
             attacks = self.parser.parse(result.text)
 

@@ -9,6 +9,12 @@ from app.redteam.adaptive.models import (
 )
 from app.redteam.adaptive.parser import AdaptiveAttackParser
 from app.redteam.adaptive.service import AdaptiveAttackService
+from app.redteam.adaptive.loop import AdaptiveRedTeamLoop
+from app.redteam.adaptive.loop_models import (
+    AdaptiveIteration,
+    AdaptiveLoopConfig,
+    AdaptiveLoopReport,
+)
 
 __all__ = [
     "AttackGenerationConfig",
