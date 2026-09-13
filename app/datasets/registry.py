@@ -23,6 +23,26 @@ class DatasetRegistry:
 
         return dataset_hash(dataset)
 
+    def load(
+        self,
+        name: str,
+        version: str | None = None,
+    ) -> Dataset:
+
+        if version is None:
+            version = self.latest(name)
+
+            if version is None:
+                raise FileNotFoundError(
+                    f"No versions found for "
+                    f"dataset '{name}'"
+                )
+
+        return self.storage.load(
+            name=name,
+            version=version,
+        )
+
     def list_versions(
         self,
         name: str,

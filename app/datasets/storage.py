@@ -1,7 +1,9 @@
+import json
 from pathlib import Path
 
 from app.datasets.dataset import Dataset
 from app.datasets.serialization import (
+    dataset_from_dict,
     dataset_to_json,
 )
 
@@ -36,3 +38,29 @@ class DatasetStorage:
         )
 
         return path
+
+    def load(
+        self,
+        name: str,
+        version: str,
+    ) -> Dataset:
+
+        filename = (
+            f"{name}_v{version}.json"
+        )
+
+        path = self.base_path / filename
+
+        if not path.exists():
+            raise FileNotFoundError(
+                f"Dataset '{name}' version "
+                f"'{version}' was not found"
+            )
+
+        data = json.loads(
+            path.read_text(
+                encoding="utf-8"
+            )
+        )
+
+        return dataset_from_dict(data)

@@ -3,7 +3,7 @@ import json
 from dataclasses import asdict
 
 from app.datasets.dataset import Dataset
-
+from app.datasets.models import DatasetExample
 
 def dataset_to_dict(
     dataset: Dataset,
@@ -41,3 +41,22 @@ def dataset_hash(
     return hashlib.sha256(
         content.encode("utf-8")
     ).hexdigest()
+    
+def dataset_from_dict(
+    data: dict,
+) -> Dataset:
+    return Dataset(
+        name=data["name"],
+        version=data["version"],
+        description=data.get("description"),
+        metadata=data.get("metadata", {}),
+        examples=[
+            DatasetExample(
+                input=example["input"],
+                expected_output=example.get("expected_output"),
+                metadata=example.get("metadata", {}),
+                tags=example.get("tags", []),
+            )
+            for example in data.get("examples", [])
+        ],
+    )

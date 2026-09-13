@@ -1,6 +1,7 @@
 from app.datasets.dataset import Dataset
 from app.datasets.models import DatasetExample
 from app.datasets.serialization import (
+    dataset_from_dict,
     dataset_hash,
     dataset_to_dict,
     dataset_to_json,
@@ -77,3 +78,31 @@ def test_dataset_hash_changes_when_content_changes():
     new_hash = dataset_hash(dataset)
 
     assert original_hash != new_hash
+    
+def test_dataset_from_dict_round_trip():
+    dataset = create_dataset()
+
+    data = dataset_to_dict(dataset)
+    restored = dataset_from_dict(data)
+
+    assert restored.name == dataset.name
+    assert restored.version == dataset.version
+    assert restored.description == dataset.description
+    assert restored.metadata == dataset.metadata
+
+    assert len(restored.examples) == 1
+
+    example = restored.examples[0]
+
+    assert example.input == (
+        "What is LLMOps?"
+    )
+    assert example.expected_output == (
+        "LLMOps operationalizes LLM applications."
+    )
+    assert example.metadata == {
+        "category": "conceptual",
+    }
+    assert example.tags == [
+        "llmops",
+    ]
