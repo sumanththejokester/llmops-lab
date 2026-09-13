@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from app.core.config import settings
@@ -7,15 +8,15 @@ from app.core.run_logger import RunLogger
 from app.core.trace import Trace
 from app.models.ollama_provider import OllamaProvider
 from app.models.result import GenerationResult
-from dataclasses import dataclass
+
 
 @dataclass
 class GatewayResult:
     generation: GenerationResult
     run_id: str
     trace_id: str
-    
-    
+
+
 class ModelGateway:
 
     def __init__(
@@ -46,7 +47,7 @@ class ModelGateway:
         )
 
         return result.generation
-    
+
     def generate_with_context(
         self,
         prompt: str,
@@ -88,7 +89,7 @@ class ModelGateway:
                     f"Unsupported provider: {provider}"
                 )
 
-            result = self.providers[provider].generate(
+            generation = self.providers[provider].generate(
                 prompt=prompt,
                 model=model,
                 **kwargs,
@@ -96,10 +97,10 @@ class ModelGateway:
 
             model_span.metadata.update(
                 {
-                    "latency_ms": result.latency_ms,
-                    "prompt_tokens": result.prompt_tokens,
-                    "completion_tokens": result.completion_tokens,
-                    "tokens_per_second": result.tokens_per_second,
+                    "latency_ms": generation.latency_ms,
+                    "prompt_tokens": generation.prompt_tokens,
+                    "completion_tokens": generation.completion_tokens,
+                    "tokens_per_second": generation.tokens_per_second,
                 }
             )
 
@@ -112,14 +113,13 @@ class ModelGateway:
                 metadata={
                     "provider": provider,
                     "model": model,
-                    "prompt_tokens": result.prompt_tokens,
-                    "completion_tokens": result.completion_tokens,
-                    "latency_ms": result.latency_ms,
+                    "prompt_tokens": generation.prompt_tokens,
+                    "completion_tokens": generation.completion_tokens,
+                    "latency_ms": generation.latency_ms,
                 },
             )
 
         except Exception as exc:
-
             model_span.metadata["error"] = str(exc)
 
             model_span.finish(
@@ -168,7 +168,7 @@ class ModelGateway:
             trace_id=trace.trace_id,
             started_at=started_at,
             prompt=prompt,
-            result=result,
+            result=generation,
             status="success",
             metadata={
                 "trace": trace.to_dict(),
@@ -182,7 +182,7 @@ class ModelGateway:
         )
 
         return GatewayResult(
-            generation=result,
+            generation=generation,
             run_id=run_id,
             trace_id=trace.trace_id,
         )

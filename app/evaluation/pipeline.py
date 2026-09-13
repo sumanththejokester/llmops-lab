@@ -34,19 +34,23 @@ class EvaluationPipeline:
         **generation_kwargs,
     ) -> PipelineResult:
 
-        generation = self.gateway.generate(
-            prompt=input_text,
-            model=model,
-            provider=provider,
-            **generation_kwargs,
+        gateway_result = (
+            self.gateway.generate_with_context(
+                prompt=input_text,
+                model=model,
+                provider=provider,
+                **generation_kwargs,
+            )
         )
+
+        generation = gateway_result.generation
 
         evaluation = self.runner.evaluate_and_persist(
             input_text=input_text,
             output=generation.text,
             expected_output=expected_output,
-            run_id=self._get_run_id(generation),
-            trace_id=self._get_trace_id(generation),
+            run_id=gateway_result.run_id,
+            trace_id=gateway_result.trace_id,
             threshold=threshold,
             dataset_id=dataset_id,
             dataset_version=dataset_version,
@@ -57,24 +61,4 @@ class EvaluationPipeline:
         return PipelineResult(
             generation=generation,
             evaluation=evaluation,
-        )
-
-    @staticmethod
-    def _get_run_id(
-        generation: GenerationResult,
-    ) -> str:
-        return getattr(
-            generation,
-            "run_id",
-            "unknown",
-        )
-
-    @staticmethod
-    def _get_trace_id(
-        generation: GenerationResult,
-    ) -> str:
-        return getattr(
-            generation,
-            "trace_id",
-            "unknown",
         )
