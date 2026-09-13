@@ -20,6 +20,10 @@ htmlcov/
 # Application data
 data/
 logs/
+mlflow.db
+
+# Temporary debugging
+examples/qwen_think_test.py
 
 # OS
 .DS_Store
