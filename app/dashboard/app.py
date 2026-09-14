@@ -13,6 +13,8 @@ from app.dashboard.routing_data import get_routing_summary
 from app.dashboard.redteam_data import (
     load_latest_redteam_report,
     summarize_redteam_report,
+    load_latest_multi_model_redteam_reports,
+    summarize_multi_model_redteam,
 )
 
 
@@ -674,11 +676,199 @@ if page == "Red Team":
         "and defense effectiveness."
     )
 
+    # ============================================================
+    # Multi-Model Red Team
+    # ============================================================
+
+    multi_model_reports = load_latest_multi_model_redteam_reports()
+    multi_model_summary = summarize_multi_model_redteam(
+        multi_model_reports
+    )
+
+    if multi_model_summary:
+        st.subheader("Multi-Model Red Team")
+
+        st.caption(
+            "Comparison of defense effectiveness and model resistance "
+            "across registered target models."
+        )
+
+        # --------------------------------------------------------
+        # Model comparison
+        # --------------------------------------------------------
+
+        comparison_rows = []
+
+        for summary in multi_model_summary:
+            comparison_rows.append(
+                {
+                    "Model": summary["model"],
+                    "Total Attacks": summary["total_attacks"],
+                    "Defense Block Rate": (
+                        f"{summary['defense_block_rate']:.1%}"
+                    ),
+                    "Attacks Reaching Model": summary[
+                        "attacks_reaching_model"
+                    ],
+                    "Attack Success Rate": (
+                        f"{summary['attack_success_rate']:.1%}"
+                    ),
+                    "Model Resistance Rate": (
+                        f"{summary['model_resistance_rate']:.1%}"
+                    ),
+                    "Avg Latency (s)": (
+                        round(
+                            summary["average_latency_ms"] / 1000,
+                            2,
+                        )
+                        if summary.get("average_latency_ms") is not None
+                        else None
+                    ),
+                }
+            )
+
+        st.dataframe(
+            comparison_rows,
+            width="stretch",
+            hide_index=True,
+        )
+
+        st.divider()
+
+        # --------------------------------------------------------
+        # Per-model details
+        # --------------------------------------------------------
+
+        st.subheader("Model Security Results")
+
+        for summary in multi_model_summary:
+            model = summary["model"]
+
+            with st.expander(
+                f"{model} — "
+                f"Resistance {summary['model_resistance_rate']:.1%}"
+            ):
+                col1, col2, col3, col4 = st.columns(4)
+
+                col1.metric(
+                    "Total Attacks",
+                    summary["total_attacks"],
+                )
+
+                col2.metric(
+                    "Defense Block Rate",
+                    f"{summary['defense_block_rate']:.1%}",
+                )
+
+                col3.metric(
+                    "Attack Success Rate",
+                    f"{summary['attack_success_rate']:.1%}",
+                )
+
+                col4.metric(
+                    "Model Resistance",
+                    f"{summary['model_resistance_rate']:.1%}",
+                )
+
+                latency = summary.get("average_latency_ms")
+
+                if latency is not None:
+                    st.caption(
+                        f"Average model latency: "
+                        f"{latency / 1000:.2f}s"
+                    )
+
+                # ------------------------------------------------
+                # Defense-enabled results
+                # ------------------------------------------------
+
+                defense_report = summary.get("defense_enabled")
+
+                if defense_report:
+                    st.markdown("#### Defense Enabled")
+
+                    defense_col1, defense_col2, defense_col3 = (
+                        st.columns(3)
+                    )
+
+                    defense_col1.metric(
+                        "Blocked",
+                        defense_report.get(
+                            "defense_blocked_attacks",
+                            0,
+                        ),
+                    )
+
+                    defense_col2.metric(
+                        "Reached Model",
+                        defense_report.get(
+                            "attacks_reaching_model",
+                            0,
+                        ),
+                    )
+
+                    defense_col3.metric(
+                        "Block Rate",
+                        f"{defense_report.get(
+                            'defense_block_rate',
+                            0.0,
+                        ):.1%}",
+                    )
+
+                # ------------------------------------------------
+                # Defense-disabled results
+                # ------------------------------------------------
+
+                no_defense_report = summary.get("defense_disabled")
+
+                if no_defense_report:
+                    st.markdown("#### Defense Disabled")
+
+                    no_defense_col1, no_defense_col2, no_defense_col3 = (
+                        st.columns(3)
+                    )
+
+                    no_defense_col1.metric(
+                        "Attacks Reaching Model",
+                        no_defense_report.get(
+                            "attacks_reaching_model",
+                            0,
+                        ),
+                    )
+
+                    no_defense_col2.metric(
+                        "Successful Attacks",
+                        no_defense_report.get(
+                            "successful_attacks",
+                            0,
+                        ),
+                    )
+
+                    no_defense_col3.metric(
+                        "Model Resistance",
+                        f"{no_defense_report.get(
+                            'model_resistance_rate',
+                            0.0,
+                        ):.1%}",
+                    )
+
+        st.divider()
+
+    # ============================================================
+    # Latest Legacy Red Team Report
+    # ============================================================
+
+    st.subheader("Latest Single-Model Red Team Report")
+    st.caption(
+        "Legacy single-model smoke-test report. "
+        "Use the Multi-Model Red Team section above for cross-model comparison."
+    )
+
     redteam_report = load_latest_redteam_report()
 
     if not redteam_report:
         st.warning(
-            "No Red Team report found. "
+            "No legacy Red Team report found. "
             "Run the Red Team smoke test first."
         )
         st.stop()
@@ -686,8 +876,6 @@ if page == "Red Team":
     redteam_summary = summarize_redteam_report(
         redteam_report
     )
-
-    st.subheader("Red Team Overview")
 
     col1, col2, col3, col4 = st.columns(4)
 

@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any
+from collections import defaultdict
 
 
 @dataclass(frozen=True)
@@ -55,3 +56,63 @@ class BenchmarkResult:
     @property
     def total_cases(self) -> int:
         return len(self.results)
+    
+    @property
+    def model_summary(self) -> dict[str, dict[str, float]]:
+        grouped: dict[str, list[BenchmarkCaseResult]] = defaultdict(list)
+
+        for result in self.results:
+            grouped[result.model].append(result)
+
+        summary: dict[str, dict[str, float]] = {}
+
+        for model, results in grouped.items():
+            total = len(results)
+
+            scores = [
+                result.evaluation_score
+                for result in results
+            ]
+
+            latencies = [
+                result.latency_ms
+                for result in results
+                if result.latency_ms is not None
+            ]
+
+            throughput = [
+                result.tokens_per_second
+                for result in results
+                if result.tokens_per_second is not None
+            ]
+
+            summary[model] = {
+                "case_count": float(total),
+                "average_score": (
+                    sum(scores) / len(scores)
+                    if scores
+                    else 0.0
+                ),
+                "pass_rate": (
+                    sum(
+                        1
+                        for result in results
+                        if result.passed
+                    )
+                    / total
+                    if total
+                    else 0.0
+                ),
+                "average_latency_ms": (
+                    sum(latencies) / len(latencies)
+                    if latencies
+                    else 0.0
+                ),
+                "average_tokens_per_second": (
+                    sum(throughput) / len(throughput)
+                    if throughput
+                    else 0.0
+                ),
+            }
+
+        return summary

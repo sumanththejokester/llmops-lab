@@ -20,6 +20,19 @@ def build_default_registry() -> ModelRegistry:
             },
         )
     )
+    
+    registry.register(
+        ModelRoute(
+            model="llama3.2:3b",
+            provider="ollama",
+            priority=8,
+            enabled=True,
+            metadata={
+                "quality_score": 0.80,
+                "expected_latency_ms": 18000,
+            },
+        )
+    )
 
     return registry
 

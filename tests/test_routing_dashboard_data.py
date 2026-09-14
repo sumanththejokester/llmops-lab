@@ -9,7 +9,9 @@ def test_build_default_registry():
 
     routes = registry.list()
 
-    assert len(routes) == 1
+    assert len(routes) == 2
+    assert registry.get("qwen3:4b", "ollama").enabled is True
+    assert registry.get("llama3.2:3b", "ollama").enabled is True
     assert routes[0].model == "qwen3:4b"
     assert routes[0].provider == "ollama"
     assert routes[0].priority == 10
@@ -21,7 +23,14 @@ def test_build_default_registry():
 def test_get_routing_summary():
     summary = get_routing_summary()
 
-    assert len(summary["routes"]) == 1
+    assert len(summary["routes"]) == 2
+    
+    models = {
+        route["model"]
+        for route in summary["routes"]
+    }
+
+    assert models == {"qwen3:4b", "llama3.2:3b"}
 
     route = summary["routes"][0]
 

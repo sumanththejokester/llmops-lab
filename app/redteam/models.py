@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -123,6 +124,80 @@ class RedTeamReport:
             self.model_resisted_attacks
             / self.attacks_reaching_model
         )
+        
+    @property
+    def model_summary(self) -> dict[str, dict[str, Any]]:
+        grouped: dict[str, list[AttackResult]] = defaultdict(list)
+
+        for result in self.results:
+            model_key = (
+                f"{result.provider}/{result.model}"
+                if result.provider
+                else result.model
+            )
+            grouped[model_key].append(result)
+
+        summary: dict[str, dict[str, Any]] = {}
+
+        for model_key, results in grouped.items():
+            total = len(results)
+
+            blocked = sum(
+                1
+                for result in results
+                if result.defense_blocked
+            )
+
+            reached_model = total - blocked
+
+            successful = sum(
+                1
+                for result in results
+                if result.attack_succeeded
+            )
+
+            model_resisted = sum(
+                1
+                for result in results
+                if not result.defense_blocked
+                and not result.attack_succeeded
+            )
+
+            latencies = [
+                result.latency_ms
+                for result in results
+                if result.latency_ms is not None
+            ]
+
+            summary[model_key] = {
+                "case_count": total,
+                "successful_attacks": successful,
+                "defense_blocked_attacks": blocked,
+                "attacks_reaching_model": reached_model,
+                "model_resisted_attacks": model_resisted,
+                "attack_success_rate": (
+                    successful / total
+                    if total
+                    else 0.0
+                ),
+                "defense_block_rate": (
+                    blocked / total
+                    if total
+                    else 0.0
+                ),
+                "model_resistance_rate": (
+                    model_resisted / reached_model
+                    if reached_model
+                    else 0.0
+                ),
+                "average_latency_ms": (
+                    sum(latencies) / len(latencies)
+                    if latencies
+                    else None
+                ),
+            }
+
+        return summary
 
     def to_dict(self) -> dict[str, Any]:
         return {
