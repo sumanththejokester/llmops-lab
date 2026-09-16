@@ -212,6 +212,7 @@ class RAGService:
                 "filename": document.filename,
                 "retrieved_chunks": len(reranked_result.chunks),
                 "context_items": context_result.count,
+                "context": context_result.text,
             }
         )
 
