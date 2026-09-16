@@ -1,0 +1,218 @@
+from dataclasses import dataclass
+
+from app.rag.chunking.models import ChunkingConfig
+from app.rag.context.builder import DefaultContextBuilder
+from app.rag.generation.models import RAGGenerationConfig
+from app.rag.retrieval.models import RetrievalConfig
+from app.rag.reranking.models import RerankingConfig
+from app.rag.models import Document
+from app.rag.vectorstore.indexer import VectorIndexer
+
+@dataclass
+class RAGServiceConfig:
+    """Configuration for the end-to-end RAG service."""
+
+    chunking: ChunkingConfig
+    retrieval: RetrievalConfig
+    reranking: RerankingConfig
+    generation: RAGGenerationConfig
+    context_builder: DefaultContextBuilder
+
+    def __post_init__(self):
+        if not isinstance(self.chunking, ChunkingConfig):
+            raise TypeError("chunking must be a ChunkingConfig")
+
+        if not isinstance(self.retrieval, RetrievalConfig):
+            raise TypeError("retrieval must be a RetrievalConfig")
+
+        if not isinstance(self.reranking, RerankingConfig):
+            raise TypeError("reranking must be a RerankingConfig")
+
+        if not isinstance(self.generation, RAGGenerationConfig):
+            raise TypeError("generation must be a RAGGenerationConfig")
+
+        if not isinstance(self.context_builder, DefaultContextBuilder):
+            raise TypeError("context_builder must be a DefaultContextBuilder")
+
+    @classmethod
+    def default(cls) -> "RAGServiceConfig":
+        """Create the default configuration for the local RAG pipeline."""
+
+        return cls(
+            chunking=ChunkingConfig(),
+            retrieval=RetrievalConfig(),
+            reranking=RerankingConfig(),
+            generation=RAGGenerationConfig(),
+            context_builder=DefaultContextBuilder(),
+        )
+
+
+class RAGService:
+    """Orchestrates the complete document-question-answering pipeline."""
+
+    def __init__(
+        self,
+        *,
+        chunker,
+        embedding_provider,
+        vector_store,
+        retrieval_pipeline,
+        reranker,
+        context_builder,
+        citation_builder,
+        prompt_builder,
+        generation_service,
+        config: RAGServiceConfig | None = None,
+    ):
+        self.chunker = chunker
+        self.embedding_provider = embedding_provider
+        self.vector_store = vector_store
+        self.retrieval_pipeline = retrieval_pipeline
+        self.reranker = reranker
+        self.context_builder = context_builder
+        self.citation_builder = citation_builder
+        self.prompt_builder = prompt_builder
+        self.generation_service = generation_service
+        self.config = config or RAGServiceConfig.default()
+        self._prepared_document_id: str | None = None
+        
+        
+    def prepare_document(
+        self,
+        document: Document,
+    ):
+        """Prepare and index a document for subsequent queries."""
+
+        if not isinstance(document, Document):
+            raise TypeError("document must be a Document")
+
+        if self._prepared_document_id == document.document_id:
+            return None
+
+        result = self._prepare_document(document)
+        self._prepared_document_id = document.document_id
+
+        return result
+    
+    def _prepare_document(self, document: Document):
+        if not isinstance(document, Document):
+            raise TypeError("document must be a Document")
+
+        # This RAG service currently operates on one active document.
+        # Clear previous dense vectors before indexing the new document.
+        if hasattr(self.vector_store, "clear"):
+            self.vector_store.clear()
+
+        chunking_result = self.chunker.chunk(
+            document,
+            self.config.chunking,
+        )
+
+        chunks = chunking_result.chunks
+
+        indexer = VectorIndexer(
+            embedding_provider=self.embedding_provider,
+            vector_store=self.vector_store,
+        )
+
+        index_result = indexer.index_chunks(chunks)
+
+        if hasattr(self.retrieval_pipeline, "set_chunks"):
+            self.retrieval_pipeline.set_chunks(chunks)
+
+        return chunks, index_result
+    
+    def _retrieve_context(self, query: str):
+        """Retrieve and rerank relevant chunks for a query."""
+
+        if not isinstance(query, str):
+            raise TypeError("query must be a string")
+
+        query = query.strip()
+
+        if not query:
+            raise ValueError("query cannot be empty")
+
+        return self.retrieval_pipeline.run(
+            query=query,
+            retrieval_config=self.config.retrieval,
+            reranking_config=self.config.reranking,
+        )
+    
+    def _build_prompt(
+        self,
+        query: str,
+        reranked_result,
+        conversation_history: list[dict[str, str]] | None = None,
+    ):
+        """Build context, citations, and the final generation prompt."""
+
+        context_result = self.context_builder.build(
+            reranked_result,
+        )
+
+        citation_result = self.citation_builder.build(
+            context_result,
+        )
+
+        prompt_result = self.prompt_builder.build(
+            query=query,
+            context=context_result,
+            conversation_history=conversation_history,
+        )
+
+        return context_result, citation_result, prompt_result
+    
+    def ask(
+        self,
+        document: Document,
+        query: str,
+        conversation_history: list[dict[str, str]] | None = None,
+    ):
+        """Run the complete RAG pipeline for a document question."""
+
+        if not isinstance(document, Document):
+            raise TypeError("document must be a Document")
+
+        if not isinstance(query, str):
+            raise TypeError("query must be a string")
+
+        query = query.strip()
+
+        if not query:
+            raise ValueError("query cannot be empty")
+
+        # 1. Prepare document
+        # self._prepare_document(document)
+
+        # 2. Retrieve and rerank
+        reranked_result = self._retrieve_context(query)
+
+        # 3. Build context, citations, and prompt
+        context_result, citation_result, prompt_result = self._build_prompt(
+            query,
+            reranked_result,
+            conversation_history=conversation_history,
+        )
+
+        # 4. Generate answer
+        generation_result = self.generation_service.generate(
+            prompt_result,
+            config=self.config.generation,
+        )
+
+        # 5. Attach citations to the generation result
+        generation_result.citations = citation_result.citations
+
+        # Preserve useful pipeline metadata
+        generation_result.metadata.update(
+            {
+                "query": query,
+                "document_id": document.document_id,
+                "filename": document.filename,
+                "retrieved_chunks": len(reranked_result.chunks),
+                "context_items": context_result.count,
+            }
+        )
+
+        return generation_result

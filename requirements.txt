@@ -1,0 +1,101 @@
+# Core LLM & Model Dependencies
+ollama>=0.1.0                          # Ollama Python client for local LLM inference
+sentence-transformers>=2.2.0           # Embeddings and semantic similarity
+transformers>=4.30.0                   # Hugging Face transformers library
+
+# Web Framework & Dashboard
+streamlit>=1.28.0                      # Web dashboard UI framework
+streamlit-option-menu>=0.3.0           # Menu components for Streamlit
+
+# Experiment Tracking & Logging
+mlflow>=2.0.0                          # Experiment tracking and model registry
+pydantic>=2.0.0                        # Data validation and settings management
+
+# Data & Processing
+numpy>=1.24.0                          # Numerical computing
+pandas>=2.0.0                          # Data manipulation and analysis
+scipy>=1.10.0                          # Scientific computing
+
+# Testing
+pytest>=7.4.0                          # Testing framework
+pytest-cov>=4.1.0                      # Code coverage for pytest
+pytest-asyncio>=0.21.0                 # Async testing support
+
+# Utilities & Helpers
+python-dotenv>=1.0.0                   # Environment variable management
+requests>=2.31.0                       # HTTP client library
+aiohttp>=3.8.0                         # Async HTTP client
+pyyaml>=6.0                            # YAML parsing and generation
+httpx>=0.24.0                          # Modern HTTP client
+
+# JSON & Serialization
+jsonschema>=4.18.0                     # JSON schema validation
+msgpack>=1.0.0                         # Binary serialization format
+
+# Database & Storage
+sqlalchemy>=2.0.0                      # ORM and SQL toolkit
+sqlite3                                # Built-in SQLite support (included with Python)
+
+# Monitoring & Observability
+opentelemetry-api>=1.18.0              # OpenTelemetry tracing API
+opentelemetry-sdk>=1.18.0              # OpenTelemetry SDK
+
+# Time & Date
+python-dateutil>=2.8.0                 # Date utilities
+
+# Environment & System
+python-multipart>=0.0.6                # Multipart form data handling
+
+# Machine Learning & NLP
+scikit-learn>=1.3.0                    # Machine learning utilities
+nltk>=3.8.0                            # Natural language toolkit
+
+# Async Support
+asyncio                                # Built-in async library (included with Python)
+typing-extensions>=4.7.0               # Extended typing support
+
+# LLM Evaluation & Metrics
+evaluate>=0.4.0                        # HuggingFace evaluation library
+rouge-score>=0.1.2                     # ROUGE metrics for text evaluation
+bert-score>=0.3.13                     # BERTScore metric
+bleurt>=0.0.3                          # BLEURT metric for evaluation
+
+# Optional: Vector Stores (uncomment as needed)
+# pinecone-client>=2.2.0                # Pinecone vector database
+# weaviate-client>=3.18.0               # Weaviate vector search
+# qdrant-client>=2.3.0                  # Qdrant vector database
+# chromadb>=0.3.21                      # Chroma vector database
+
+# Optional: LLM Provider Integrations (uncomment as needed)
+# openai>=0.27.0                        # OpenAI API client
+# anthropic>=0.7.0                      # Anthropic Claude API
+# google-generativeai>=0.3.0            # Google Generative AI
+# cohere>=4.0.0                         # Cohere API
+
+# Optional: Advanced NLP
+# spacy>=3.5.0                          # Advanced NLP pipeline
+# gensim>=4.3.0                         # Topic modeling
+
+# Optional: Visualization Enhancement
+# plotly>=5.14.0                        # Interactive plotting
+# matplotlib>=3.7.0                     # Statistical plotting
+# seaborn>=0.12.0                       # Statistical data visualization
+
+# Development Dependencies
+black>=23.7.0                          # Code formatter
+flake8>=6.0.0                          # Style enforcement
+isort>=5.12.0                          # Import sorting
+mypy>=1.4.0                            # Static type checker
+pylint>=2.17.0                         # Code quality checker
+
+# Documentation
+sphinx>=7.0.0                          # Documentation generator (optional)
+sphinx-rtd-theme>=1.3.0                # ReadTheDocs theme (optional)
+
+# Debugging & Development
+ipython>=8.14.0                        # Enhanced Python shell
+jupyter>=1.0.0                         # Jupyter notebook (optional)
+notebooks>=0.4.4                       # Notebook utilities
+
+# Configuration
+toml>=0.10.0                           # TOML parsing

@@ -1,0 +1,233 @@
+from typing import Any
+from uuid import uuid4
+
+from app.chat.models import (
+    ChatConversation,
+    ChatResponse,
+)
+from app.models.gateway import ModelGateway
+from app.models.router import RoutingRequest
+
+
+class ChatService:
+    """Application service for stateful model conversations."""
+
+    def __init__(
+        self,
+        gateway: ModelGateway,
+    ):
+        self.gateway = gateway
+        self._conversations: dict[str, ChatConversation] = {}
+
+    @staticmethod
+    def _summarize_title(content: str) -> str:
+        cleaned = " ".join(content.strip().split())
+        if not cleaned:
+            return "New Chat"
+
+        title = cleaned[:28].strip()
+        if len(cleaned) > 28:
+            title = f"{title}..."
+        return title or "New Chat"
+
+    def create_conversation(
+        self,
+        model: str | None = None,
+        provider: str | None = None,
+        use_auto_routing: bool = False,
+        title: str | None = None,
+    ) -> ChatConversation:
+        if use_auto_routing:
+            model = None
+            provider = None
+
+        conversation = ChatConversation(
+            conversation_id=str(uuid4()),
+            model=model,
+            provider=provider,
+            use_auto_routing=use_auto_routing,
+            title=title or "New Chat",
+        )
+
+        self._conversations[conversation.conversation_id] = conversation
+
+        return conversation
+
+    def get_conversation(
+        self,
+        conversation_id: str,
+    ) -> ChatConversation:
+        try:
+            return self._conversations[conversation_id]
+        except KeyError as exc:
+            raise KeyError(
+                f"Conversation not found: {conversation_id}"
+            ) from exc
+
+    def delete_conversation(
+        self,
+        conversation_id: str,
+    ) -> None:
+        if conversation_id not in self._conversations:
+            raise KeyError(
+                f"Conversation not found: {conversation_id}"
+            )
+
+        del self._conversations[conversation_id]
+
+    def rename_conversation(
+        self,
+        conversation_id: str,
+        title: str,
+    ) -> ChatConversation:
+        conversation = self.get_conversation(conversation_id)
+        cleaned = " ".join((title or "").strip().split())
+        conversation.title = cleaned[:40] if cleaned else "New Chat"
+        return conversation
+
+    def list_conversations(self) -> list[ChatConversation]:
+        return list(self._conversations.values())
+
+    def send_message(
+        self,
+        conversation_id: str,
+        content: str,
+        *,
+        model: str | None = None,
+        provider: str | None = None,
+        use_auto_routing: bool | None = None,
+        **generation_kwargs: Any,
+    ) -> ChatResponse:
+        if not isinstance(content, str):
+            raise TypeError("content must be a string.")
+
+        if not content.strip():
+            raise ValueError("content must not be empty.")
+
+        conversation = self.get_conversation(conversation_id)
+
+        if conversation.title in {None, "New Chat"}:
+            conversation.title = self._summarize_title(content)
+
+        if model is not None:
+            conversation.model = model
+            conversation.use_auto_routing = False
+
+        if provider is not None:
+            conversation.provider = provider
+
+        if use_auto_routing is not None:
+            conversation.use_auto_routing = use_auto_routing
+
+            if use_auto_routing:
+                conversation.model = None
+                conversation.provider = None
+
+        conversation.add_message(
+            role="user",
+            content=content,
+        )
+
+        prompt = self._build_prompt(conversation)
+
+        if conversation.use_auto_routing:
+            result = self._generate_routed(
+                prompt=prompt,
+                conversation=conversation,
+                **generation_kwargs,
+            )
+
+            response_model = result.generation.model
+            response_provider = result.generation.provider
+
+            routing_reason = result.routing_decision.reason
+
+            metadata = {
+                "routing": result.routing_decision.metadata,
+                "history_messages": conversation.message_count,
+            }
+
+            run_id = result.run_id
+            trace_id = result.trace_id
+
+        else:
+            response_model = conversation.model
+            response_provider = conversation.provider
+
+            result = self.gateway.generate_with_context(
+                prompt=prompt,
+                model=response_model,
+                provider=response_provider,
+                **generation_kwargs,
+            )
+
+            response_model = result.generation.model
+            response_provider = result.generation.provider
+
+            routing_reason = None
+
+            metadata = {
+                "history_messages": conversation.message_count,
+            }
+
+            run_id = result.run_id
+            trace_id = result.trace_id
+
+        assistant_message = conversation.add_message(
+            role="assistant",
+            content=result.generation.text,
+            metadata={
+                "model": response_model,
+                "provider": response_provider,
+                "run_id": run_id,
+                "trace_id": trace_id,
+            },
+        )
+
+        return ChatResponse(
+            conversation_id=conversation.conversation_id,
+            message=assistant_message,
+            model=response_model,
+            provider=response_provider,
+            run_id=run_id,
+            trace_id=trace_id,
+            routing_reason=routing_reason,
+            metadata=metadata,
+        )
+
+    def _generate_routed(
+        self,
+        prompt: str,
+        conversation: ChatConversation,
+        **generation_kwargs: Any,
+    ):
+        routing_request = RoutingRequest(
+            prompt=prompt,
+        )
+
+        return self.gateway.generate_routed(
+            prompt=prompt,
+            routing_request=routing_request,
+            **generation_kwargs,
+        )
+
+    @staticmethod
+    def _build_prompt(
+        conversation: ChatConversation,
+    ) -> str:
+        lines: list[str] = []
+
+        lines.append(
+            "SYSTEM: You are a helpful assistant. Do not reveal your chain-of-thought or hidden reasoning. "
+            "Answer only with the final response for the current user. Keep replies concise and conversational."
+        )
+
+        for message in conversation.messages:
+            role = message.role.upper()
+            lines.append(
+                f"{role}: {message.content}"
+            )
+
+        lines.append("ASSISTANT:")
+
+        return "\n\n".join(lines)

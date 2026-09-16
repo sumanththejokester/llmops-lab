@@ -12,6 +12,21 @@ class OllamaProvider(ModelProvider):
     def __init__(self):
         self.client = ollama.Client(host=settings.ollama_host)
 
+    @staticmethod
+    def _strip_reasoning(text: str | None) -> str:
+        """Remove Qwen-style reasoning blocks from chat output."""
+        if not isinstance(text, str):
+            return ""
+
+        stripped = text.strip()
+
+        if "</think>" in stripped:
+            stripped = stripped.split("</think>", 1)[1].strip()
+        elif "<think>" in stripped and "</think>" not in stripped:
+            stripped = stripped.split("<think>", 1)[0].strip()
+
+        return stripped
+
     def generate(
         self,
         prompt: str,
@@ -21,6 +36,7 @@ class OllamaProvider(ModelProvider):
         start_time = time.perf_counter()
 
         options = kwargs.pop("options", {}).copy()
+        think = kwargs.pop("think", None)
 
         option_names = {
             "temperature",
@@ -40,6 +56,10 @@ class OllamaProvider(ModelProvider):
             if name in kwargs:
                 options[name] = kwargs.pop(name)
 
+        request_kwargs = dict(kwargs)
+        if think is not None:
+            request_kwargs["think"] = think
+
         response = self.client.chat(
             model=model,
             messages=[
@@ -49,15 +69,16 @@ class OllamaProvider(ModelProvider):
                 }
             ],
             options=options,
-            **kwargs,
+            **request_kwargs,
         )
 
         end_time = time.perf_counter()
 
         latency_ms = (end_time - start_time) * 1000
+        cleaned_text = self._strip_reasoning(response.message.content)
 
         return GenerationResult(
-            text=response.message.content,
+            text=cleaned_text,
             model=model,
             provider="ollama",
             latency_ms=latency_ms,

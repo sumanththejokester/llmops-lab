@@ -16,6 +16,8 @@ from app.dashboard.redteam_data import (
     load_latest_multi_model_redteam_reports,
     summarize_multi_model_redteam,
 )
+from app.dashboard.chat_ui import render_chat
+from app.dashboard.rag_chat_ui import render_rag_chat
 
 
 st.set_page_config(
@@ -32,6 +34,8 @@ with st.sidebar:
     page = st.radio(
         "Navigate",
         [
+            "Chat",
+            "RAG Chat",
             "Dashboard",
             "Runs",
             "Evaluations",
@@ -353,6 +357,13 @@ if page == "Runs":
 
     st.stop()
 
+if page == "Chat":
+    render_chat()
+    st.stop()
+    
+if page == "RAG Chat":
+    render_rag_chat()
+    st.stop()
 
 if page == "Evaluations":
     st.title("Evaluations")
