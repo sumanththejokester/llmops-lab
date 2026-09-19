@@ -44,12 +44,20 @@ class RAGGenerationService:
                 "generation_config": {
                     "temperature": config.temperature,
                     "max_tokens": config.max_tokens,
+                    "think": config.think,
                 },
                 "prompt_characters": prompt.total_characters,
-                "generation_config": {
-                    "temperature": config.temperature,
-                    "max_tokens": config.max_tokens,
-                    "think": config.think,
+                "operational_metrics": {
+                    "latency_ms": result.latency_ms,
+                    "prompt_tokens": result.prompt_tokens,
+                    "completion_tokens": result.completion_tokens,
+                    "tokens_per_second": result.tokens_per_second,
+                    "total_tokens": (
+                        result.prompt_tokens + result.completion_tokens
+                        if result.prompt_tokens is not None
+                        and result.completion_tokens is not None
+                        else None
+                    ),
                 },
             },
         )

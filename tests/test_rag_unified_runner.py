@@ -14,7 +14,6 @@ from app.rag_evaluation.generation_models import (
     RAGGenerationEvaluationResult,
     RAGGenerationMetricResult,
 )
-from app.rag_evaluation.models import RAGEvaluationDataset
 from app.rag_evaluation.retrieval_metrics import (
     RetrievalMetricResult,
 )
@@ -387,3 +386,45 @@ def test_runner_handles_multiple_cases():
     assert run.failed_cases == 0
 
     assert retrieval_pipeline.run.call_count == 2
+
+def test_runner_passes_generation_config_to_generation_service():
+    from app.rag.generation.models import (
+        RAGGenerationConfig,
+    )
+
+    (
+        runner,
+        _retrieval_pipeline,
+        _context_builder,
+        _citation_builder,
+        _prompt_builder,
+        generation_service,
+        _generation_evaluator,
+    ) = make_runner()
+
+    generation_config = RAGGenerationConfig(
+        provider="ollama",
+        model="llama3.2:3b",
+        temperature=0.3,
+        max_tokens=250,
+        think=False,
+    )
+
+    runner.run(
+        dataset=make_dataset(),
+        generation_config=generation_config,
+    )
+
+    generation_service.generate.assert_called_once()
+
+    kwargs = (
+        generation_service
+        .generate.call_args.kwargs
+    )
+
+    assert kwargs["config"] is generation_config
+    assert kwargs["config"].provider == "ollama"
+    assert kwargs["config"].model == "llama3.2:3b"
+    assert kwargs["config"].temperature == 0.3
+    assert kwargs["config"].max_tokens == 250
+    assert kwargs["config"].think is False

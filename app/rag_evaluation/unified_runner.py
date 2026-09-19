@@ -9,7 +9,7 @@ from app.rag.prompting.builder import DefaultPromptBuilder
 from app.rag.retrieval.models import RetrievalConfig
 from app.rag.retrieval.pipeline import RetrievalRerankingPipeline
 from app.rag.reranking.models import RerankingConfig
-
+from app.rag.generation.models import RAGGenerationConfig
 from app.rag_evaluation.generation_evaluator import (
     RAGGenerationEvaluator,
 )
@@ -77,7 +77,8 @@ class RAGUnifiedEvaluationRunner:
         self,
         dataset: RAGEvaluationDataset,
         retrieval_config: RetrievalConfig | None = None,
-        reranking_config: RerankingConfig | None = None,
+        reranking_config: RerankingConfig | None = None,    
+        generation_config: RAGGenerationConfig | None = None,
     ) -> RAGUnifiedEvaluationRun:
         if not isinstance(
             dataset,
@@ -97,6 +98,10 @@ class RAGUnifiedEvaluationRunner:
             or RerankingConfig(
                 top_k=retrieval_config.top_k
             )
+        )
+        generation_config = (
+            generation_config
+            or RAGGenerationConfig()
         )
 
         judge = self._generation_evaluator.judge
@@ -120,6 +125,7 @@ class RAGUnifiedEvaluationRunner:
                     case=case,
                     retrieval_config=retrieval_config,
                     reranking_config=reranking_config,
+                    generation_config=generation_config,
                 )
 
                 run.add_result(result)
@@ -137,6 +143,7 @@ class RAGUnifiedEvaluationRunner:
         case,
         retrieval_config: RetrievalConfig,
         reranking_config: RerankingConfig,
+        generation_config: RAGGenerationConfig,
     ) -> RAGUnifiedEvaluationResult:
         # ---------------------------------------------------------
         # 1. RETRIEVAL + RERANKING
@@ -207,7 +214,8 @@ class RAGUnifiedEvaluationRunner:
 
         generation_result = (
             self._generation_service.generate(
-                prompt_result
+                prompt_result,
+                config=generation_config,
             )
         )
 
@@ -260,6 +268,10 @@ class RAGUnifiedEvaluationRunner:
                 ),
                 "generation_model": (
                     generation_result.model
+                ),
+                "operational_metrics": generation_result.metadata.get(
+                    "operational_metrics",
+                    {},
                 ),
             },
         )

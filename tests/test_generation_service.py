@@ -9,8 +9,19 @@ from app.rag.prompting.models import PromptResult
 
 
 class FakeGenerationResult:
-    def __init__(self, text: str) -> None:
+    def __init__(
+        self,
+        text: str,
+        latency_ms: float = 1250.0,
+        prompt_tokens: int = 100,
+        completion_tokens: int = 25,
+        tokens_per_second: float = 20.0,
+    ) -> None:
         self.text = text
+        self.latency_ms = latency_ms
+        self.prompt_tokens = prompt_tokens
+        self.completion_tokens = completion_tokens
+        self.tokens_per_second = tokens_per_second
 
 
 class FakeGateway:
@@ -153,3 +164,21 @@ def test_gateway_is_called_once():
     service.generate(make_prompt())
 
     assert len(gateway.calls) == 1
+    
+def test_generation_service_preserves_operational_metrics():
+    gateway = FakeGateway()
+    service = RAGGenerationService.__new__(
+        RAGGenerationService
+    )
+    service._gateway = gateway
+
+    result = service.generate(make_prompt())
+
+    metrics = result.metadata[
+        "operational_metrics"
+    ]
+
+    assert metrics["latency_ms"] == 1250.0
+    assert metrics["prompt_tokens"] == 100
+    assert metrics["completion_tokens"] == 25
+    assert metrics["tokens_per_second"] == 20.0
