@@ -1,0 +1,152 @@
+# STATE.md — LLMOps Lab handoff
+
+## Checkpoint and evidence
+Updated 2026-12-24 after implementation and deterministic validation. The working tree contains prior uncommitted provider/agent changes plus this checkpoint's generation-contract, catalog, limiter/retry, parser, Chat failure, test-classification, and documentation changes. No real hosted model/API request was made. Groq account entitlement and exact quotas remain unverified.
+
+## Resume here
+Provider expansion is now hardened through the deterministic layer. Hosted adapters normalize common aliases, reject unsupported options, classify typed failures, and preserve response metadata. The catalog is key-aware and records free-eligibility provenance without claiming account verification. Do not make real requests until account-level free eligibility, current model access and quotas are confirmed. Next: add explicit mixed-role target/judge/attacker tests and perform manual dashboard validation.
+
+## Environment
+- Repo: `C:\Users\suman\Projects\llmops-lab`; Windows 11, PowerShell, `.venv`, Python 3.14.3 (`py` 3.14.2), Git 2.51.1.
+- Intel i5-10300H, 4C/8T; 16 GB DDR4; GTX 1650 4 GB; driver 592.82; reported CUDA 13.1; 512 GB storage (~286 GB free at inspection).
+- Ollama 0.34.0, `http://localhost:11434`; local `qwen3:4b` (~2.5 GB), `llama3.2:3b` (~2 GB). Qwen observed ~11–14 tok/s, 4096 context, mixed CPU/GPU. No separate CUDA toolkit required just for Ollama.
+- OpenRouter settings: `OPENROUTER_API_KEY`, `https://openrouter.ai/api/v1`, local policy 20 RPM / 50 requests per rolling day. These are configured limits, not verified current provider entitlement. A test-key was used in PowerShell; real credentials not confirmed. Never print keys.
+
+## Historical Git checkpoints
+| Commit | Milestone |
+|---|---|
+| b062971 | Build model routing system |
+| b12c0c8 | Build agent runtime and tools |
+| 92861e2 | Build agent trajectory evaluation |
+| 5f56074 | Build observability dashboard and harden red team defense |
+| f5cb379 | Complete multi-model red team dashboard |
+| e590b9b | Add Chat and RAG platform capabilities |
+| 17dc743 | Build RAG evaluation and unified benchmarking |
+| da2e0c0 | Add RAG multi-model benchmarking and tracking |
+
+All above were reported pushed. Agent-chat integration and provider/rate-limiter changes were reported uncommitted. Verify with `git status --short` and `git log -5 --oneline` before assuming this remains true.
+
+## Verification history
+| Scope | Reported result |
+|---|---|
+| Full suite before tracking | 856 passed |
+| Full suite after benchmark/tracking | 1016 passed, 0 failed (~15m18s) |
+| Real benchmark integration | ~15m19s, 20 model/judge calls |
+| Chat + planner + runtime | 31 passed |
+| Agent parser | 16 passed |
+| Agent runtime | 10 passed |
+| OpenRouter provider | 3 passed (mocked) |
+| Gateway | 7 passed |
+| Rate limiter / factory configuration | 5 / 1 passed |
+| Config | 2 passed |
+| Config after environment-backed settings | 3 passed in 0.09s |
+| Config/provider/RAG consumers | 45 passed in 41.10s |
+| Regression selection | 69 passed, 964 deselected |
+| RAG benchmark pipeline | 1 passed (latest ~11.92s) |
+| RAG Chat service / Chat service | 8 / 13 passed |
+
+No new full suite was reported after all provider changes. Dashboard acceptance: Chat calculator returned 1000 via llama3.2:3b; Agents showed one successful run, one calculator call, two steps, deterministic PASSED, judge 1.00. RAG Chat answered a small uploaded project description correctly. Runs inspector showed run/trace/spans/events; example qwen run 42.50s, 390 prompt and 315 completion tokens, 10.76 tok/s. Evaluations page showed 8 calibration cases and one passing regression case. Dashboard historical totals: 388 runs, 332 successes, 85.6%, 40.0s mean; not a current SLA. Routing and Red Team UI acceptance still pending.
+
+## Active implementation facts
+- `app/models/openrouter_provider.py` and `app/models/groq_provider.py`: HTTPX chat-completions adapters with common option normalization, typed HTTP/configuration errors, usage/finish/actual-model metadata, and mocked tests. Real API smoke tests remain pending.
+- `app/models/catalog.py`: authoritative configured model catalog; dashboard routing derives its registry from this catalog. Local illustrative quality/latency metadata is labeled as such; hosted values remain unknown.
+- `app/models/factory.py`: gateway construction uses shared process-local OpenRouter limiter state. Limiter acquisition is thread-safe and bounded; gateway retries only typed transient failures within configured retry count.
+- `app/dashboard/routing_data.py`: two Ollama routes (Qwen priority 10, quality .90, latency 15000ms; Llama priority 8, quality .80, latency 18000ms). Values are manually configured, not proven benchmark measurements. Demo request .80 minimum / 20000ms maximum. Main computes summary even on other pages.
+- `app/rag_benchmark/pipeline.py`: shared retrieval stack; configurable judge_provider and judge_model, default Ollama Qwen. Target pairs propagate through generation config.
+- `app/agent/factory.py`: calculator, Python, filesystem registered; browser abstraction not wired. Planner supports per-call provider/model override. Tool schemas added. Chat agent mode defaults num_predict=2048.
+- `app/core/config.py`: loads `.env`; provider/model, endpoints, rate limits and run-log path are environment-backed with safe defaults. No Groq quota values are configured because account-specific limits remain unverified.
+- `app/dashboard/data.py`, `app/rag_chat/*`, `app/rag/generation/models.py`, `app/rag_benchmark/pipeline.py`, `app/rag_evaluation/llm_judge.py`: duplicated global provider/model and run-log defaults now use `Settings`.
+
+## Known bugs and risks (do not lose these)
+1. Agent parser now requires exactly one line-delimited protocol action, validates tool fields, and rejects incidental/conflicting markers. Native structured calls and broader tool protocol support remain future work.
+2. ChatService now rejects unsuccessful/empty AgentResult output before persisting an assistant message. Agent run/trace correlation remains incomplete because AgentResult does not yet carry gateway IDs.
+3. Python tool initially received `expression` instead of `code`; schema-aware prompt fixed description but real Fibonacci test still failed (truncated JSON at 1024 tokens; false FINAL at 2048). Calculator smoke passed; Python/filesystem real end-to-end not yet established.
+4. Restricted exec is not a security sandbox. Runtime config includes timeout/tools_enabled/output caps but enforcement needs auditing. Tool call limit may prevent a final answer after last permitted call. Browser has no real search backend.
+5. Provider option normalization, response validation, typed HTTP errors, bounded transient retry, shared process-local limiter state, and thread safety are implemented and tested. No distributed quota enforcement; no account-specific Groq limiter is configured because quotas remain unverified.
+6. RAG in-memory index and naive token estimates limit scale; benchmark metadata not automatically fed to router. Citation presence does not prove entailment. Regex security and judge scores are imperfect.
+7. Requirements file lists optional/unused packages and stdlib names (`sqlite3`, `asyncio`); dependency installation/reproducibility needs cleanup. No Dockerfile in inspected root; do not claim containerized deployment.
+
+## Useful commands (run individually)
+```powershell
+git status --short
+python -m pytest tests/test_gateway.py -q
+$env:PYTHONPATH = (Get-Location).Path
+streamlit run app/dashboard/main.py
+```
+
+Update this file with date, changed files, test output, unresolved risks and exactly one next action at each checkpoint.
+
+## Latest checkpoint
+- Changed paths: `app/core/config.py`, `app/dashboard/data.py`, `app/rag_evaluation/llm_judge.py`, `app/rag_chat/service.py`, `app/rag_chat/models.py`, `app/rag/generation/models.py`, `app/rag_benchmark/pipeline.py`, `tests/test_config.py`, `STATE.md`, `ROADMAP.md`.
+- Tests: `.\\.venv\\Scripts\\python.exe -m pytest tests/test_config.py tests/test_dashboard_data.py tests/test_rag_generation_models.py tests/test_rag_chat_service.py tests/test_rag_benchmark_pipeline.py tests/test_generation_models.py -q` -> `45 passed in 41.10s`; earlier config/provider focus -> `7 passed in 0.36s`.
+- Follow-up test: `.\\.venv\\Scripts\\python.exe -m pytest tests/test_rag_chat_service.py tests/test_config.py tests/test_openrouter_provider.py -q` -> `15 passed in 0.53s`; the missing-key test now injects keyless settings so `.env` credentials never trigger network access.
+- Verification run 2026-12-23: `.\\.venv\\Scripts\\python.exe -m pytest tests -q -m "not integration"` -> `1029 passed, 1 failed, 5 deselected in 203.93s`; the failure was the unmarked real RAG/Ollama test, where llama-server terminated during CUDA shared-object initialization (`CUDA error: shared object initialization failed`).
+- Dashboard run 2026-12-23: `streamlit run app/dashboard/main.py --server.headless true --server.port 8501` started at `http://localhost:8501`; `/_stcore/health` returned HTTP 200 with body `ok`. The dashboard process remains running in the terminal session.
+- Agent metadata fix 2026-12-23: `AgentResult` now carries the model/provider reported by `PlannerResponse`; Auto agent chat responses no longer fall back to `unknown/unknown`. Focused tests: `24 passed in 1.07s`. Dashboard restarted with the fix and health returned HTTP 200 (`ok`).
+- Provider expansion 2026-12-23: added `GroqProvider`, free-only OpenRouter enforcement, Groq/OpenRouter parameter filtering and `num_predict` -> `max_tokens` mapping, gateway registration, key-aware dashboard routes, and mocked provider tests. Focused provider/gateway/routing suite: `20 passed in 3.90s`; static diagnostics found no errors; dashboard health returned HTTP 200 (`ok`).
+- RAG Chat integration 2026-12-23: added the shared key-aware provider/model selector to RAG Chat, persisted the selected target per conversation, and passed it into the RAG generation config. Focused RAG Chat/RAG/routing tests: `34 passed in 12.63s`.
+- Provider matrix 2026-12-23: existing Chat, RAG, agent, evaluation, benchmark, experiment, regression, red-team, and routing suites passed together: `116 passed in 17.75s`. Routing now exposes all four verified Groq free-plan IDs plus `openrouter/free`; provider/routing regression suite passed `16 passed in 3.90s`, then hosted parameter-contract tests passed `11 passed in 0.52s`.
+- External evidence: official Groq rate-limit documentation showed a Free Plan Limits table and states exact limits are organization-specific; no account login or API call was used.
+- Unresolved risks: Groq account entitlement, exact quotas, current permitted model IDs, adapter behavior, free-only policy enforcement, and OpenRouter key/catalog status remain unverified.
+- Next single action: add cross-provider parameter-normalization tests for supported options and explicit rejection of unsupported reasoning controls.
+
+## 2026-12-24 implementation checkpoint
+- Changed paths: `app/models/errors.py`, `app/models/options.py`, `app/models/result.py`, `app/models/openrouter_provider.py`, `app/models/groq_provider.py`, `app/models/gateway.py`, `app/models/catalog.py`, `app/core/config.py`, `app/core/rate_limiter.py`, `app/models/rate_limits.py`, `app/dashboard/routing_data.py`, `app/agent/parser.py`, `app/chat/service.py`, focused tests, and `tests/test_rag_generation_integration.py`.
+- Tests: focused reliability/provider suite `67 passed in 3.51s`; catalog/provider/routing suite `14 passed in 1.35s`; mixed evaluation/RAG/benchmark/red-team suite `43 passed in 2.15s`; final deterministic suite `1044 passed, 6 deselected in 85.71s`; static diagnostics: no errors.
+- Integration classification: marked the real RAG/embedding/reranking/Ollama test with `@pytest.mark.integration`. It was attempted once and failed because `llama-server` terminated during CUDA shared-object initialization (`CUDA error: shared object initialization failed`); no application fix or hosted call was claimed.
+- Reliability changes: common generation option normalization across all three adapters, typed provider errors, usage/finish/actual-model metadata, shared thread-safe bounded limiter, bounded transient retry, strict agent protocol parsing, failed-agent Chat handling, catalog-backed routing, and explicit independent red-team target/judge propagation coverage.
+- Unresolved risks: hosted entitlement/quota and live adapter behavior remain unverified; agent timeout enforcement, unsafe Python isolation, browser backend, Routing/Red Team UI acceptance, and mixed-role runtime tests remain pending.
+- Next single action: add explicit mixed-provider target/judge/attacker integration tests, then validate the Routing and Red Team dashboard pages manually.
+
+## 2026-12-24 Phase 2B closure checkpoint
+- Completed safety hardening: agent tool timeouts are bounded and explicit about non-cancellation, tools-disabled is enforced, execution IDs correlate planner generations with agent runs, Python execution is disabled by default, filesystem size/symlink checks and calculator complexity guards are active.
+- Completed red-team reliability: blocked, completed, error and inconclusive outcomes are distinct; provider and judge failures are not counted as attacks or resistance; adaptive mixed-provider tests remain deterministic.
+- Completed benchmark evidence bridge: benchmark cases retain success/error status and dataset hash; compatible completed results can produce provider/model PerformanceProfile records and overlay catalog metadata. Incompatible dataset evidence is rejected; unknown metrics remain unknown.
+- Completed hosted safety gate: Groq/OpenRouter catalog routes require both a key and explicit *_FREE_ELIGIBILITY_VERIFIED=true. Added opt-in scripts/provider_smoke.py; it requires explicit live-test authorization, verified eligibility, a catalog-enabled route, and makes one small request only. It was not executed.
+- Dashboard verification: Streamlit health endpoint returned HTTP 200/body ok; browser verification loaded Routing and Red Team pages. Routing displayed the local ollama/qwen3:4b decision and 7 routes. Red Team displayed model security results and attack/defense metrics with no visible exception.
+- Exact tests: focused Phase 2B suite -> 157 passed in 4.82s; full deterministic suite -> 1059 passed, 6 deselected in 87.45s (pytest tests -q -m not integration). Static diagnostics reported no errors in modified implementation files.
+- Ollama blocker evidence: Ollama 0.40.25 is running, /api/tags returned HTTP 200 with qwen3:4b, llama3.2:3b and qwen3:8b, and nvidia-smi reported GTX 1650 4 GB / driver 610.91 / 0 MiB used. A bounded ollama run qwen3:4b reproduced llama-server ... 0xc0000409 ... CUDA error: shared object initialization failed. This remains an environment/runtime blocker; no drivers or system configuration were changed.
+- Hosted verification remains pending: no Groq/OpenRouter request was made because account entitlement, zero-cost eligibility and quota were not independently verified. No paid request was made.
+- Remaining risks: Python opt-in is trusted-local only and not a secure sandbox; executor timeouts cannot forcibly terminate underlying threads; browser search remains unavailable without an injected provider; process-local rate limiting is not distributed; the real Ollama integration test remains hardware-blocked; full feature-by-feature mixed-provider runtime coverage is not yet exhaustive.
+- Current Git state: uncommitted changes are preserved; no commit or push was performed. An existing untracked code files.zip was not touched.
+- Next single action: if desired, manually verify free account entitlement and run the guarded hosted smoke test; otherwise continue with dashboard/data-layer and mixed-role feature-matrix expansion.
+
+## 2026-12-24 Final Phase 2 closure
+- Mixed-provider feature matrix: added tests/test_phase2_mixed_provider_matrix.py. It verifies independent evaluation target/judge, RAG generation/judge, benchmark target, prompt experiment target, regression target, and judge calibration roles through mocked gateway/pipeline calls. Existing adaptive red-team and agent trajectory coverage was retained rather than duplicated.
+- Focused closure tests: 98 passed in 5.29s, including mixed matrix, dashboard data, evaluation, RAG judging, benchmark, experiments, regression, red team, adaptive red team and routing.
+- Final deterministic validation: .venv/Scripts/python.exe -m pytest tests -q -m not integration -> 1063 passed, 6 deselected in 102.99s (0:01:42). The added matrix tests increased the prior deterministic count by four. No integration test was weakened or deleted.
+- Dashboard matrix: actual Streamlit entry point loaded Chat, RAG Chat, Dashboard, Runs, Evaluations and Agents in the browser with zero visible exceptions. Existing Routing and Red Team browser checks remain valid. Health endpoint returned HTTP 200/body ok. No page navigation triggered a new model inference.
+- CPU Ollama diagnostic: launched a separate process-local server on 127.0.0.1:11435 with OLLAMA_LLM_LIBRARY=cpu; qwen3:4b loaded and /api/generate returned HTTP 200 in 11.735 seconds. The 8-token response exhausted its budget during reasoning, so this confirms CPU service/model execution only, not answer quality. The temporary server was stopped and no persistent system setting changed.
+- Runtime distinction: Ollama service health is good; CPU inference health is demonstrated; GPU inference remains blocked by the reproduced 0xc0000409 / CUDA error: shared object initialization failed; application deterministic integration is healthy outside that external runtime.
+- Hosted readiness: scripts/provider_smoke.py requires LLMOPS_LIVE_PROVIDER_TEST, provider/model variables, a provider API key, the provider free-eligibility flag, an enabled catalog entry, and uses max_tokens=16 plus a 20-second timeout. It was not executed. No hosted request or paid request was made.
+- Phase 2 status: software implementation and deterministic validation are complete for the scoped acceptance criteria. Hosted provider verification remains external/manual; GPU Ollama verification remains environment-blocked; trusted-local Python and browser search remain intentionally constrained.
+- Phase 3 readiness: repository is ready for a separately authorized Production API Architecture phase. No Phase 3 infrastructure was started.
+- Recommended checkpoint commit message: Close Phase 2 provider integration, safety, and validation gaps.
+
+## 2026-12-24 Phase 3 API architecture checkpoint
+- Added FastAPI modular-monolith transport under app/api with application factory, lifespan cleanup, OpenAPI/Swagger, versioned routes, dependency injection, correlation middleware and stable machine-readable errors.
+- Added API resources for health/readiness, catalog models, routing decisions, Chat conversations/messages, RAG conversations/document uploads/RAG messages, agent runs/tools, deterministic evaluations, process-local jobs, and paginated runs/traces/metrics.
+- Added bounded process-local JobManager. It exposes truthful queued/running/succeeded/failed/cancelled states, capacity backpressure and shutdown cleanup. Jobs are not durable and do not survive process restart.
+- Added API tests in tests/test_api.py: startup/OpenAPI, health, catalog, routing, Chat lifecycle, provider/validation errors, agent safety policy, job lifecycle, RAG upload limits/lifecycle and evaluation identity propagation.
+- API focused result: 8 passed in 3.25s. Final deterministic result: 1071 passed, 6 deselected in 110.60s (0:01:50). Two Starlette/httpx deprecation warnings were emitted by the installed TestClient compatibility layer; no failures occurred.
+- Actual Uvicorn smoke: application startup completed; GET /health/live -> 200; GET /health/ready -> 200; GET /openapi.json -> 200; GET /api/v1/models -> 200; graceful shutdown completed.
+- New dependencies: requirements.txt declares fastapi>=0.110,<1.0 and uvicorn>=0.27,<1.0. Installed environment versions observed: FastAPI 0.141.1, Uvicorn 0.52.4, Pydantic 2.13.5.
+- Security boundary: API is documented for loopback binding, validates payloads, bounds uploads to 5 MiB, validates text encoding and PDF/DOCX signatures, cleans up parse failures, does not expose Python/browser tools, prevents arbitrary tool registration and preserves hosted free-eligibility gates. It is not public-deployment ready without authentication, durable state and distributed controls.
+- Remaining Phase 3 work: expose additional long-running benchmark/experiment/regression/red-team submissions through jobs where needed; add native streaming only where providers genuinely support it; add richer RAG retrieval response contracts; improve TestClient dependency compatibility; add authentication and durable/distributed infrastructure only in later authorized production work.
+- Phase 3 status: foundational API architecture is implemented and verified. The repository is ready for the next incremental API expansion, but not for unrestricted public deployment.
+- Next single action: review and authorize the recommended checkpoint commit; do not commit automatically.
+
+### Phase 3B reliability slice — 2026-12-24
+- Added dataset API routes/schemas with validated names/versions, hashes, metadata, case counts and duplicate-version conflicts; storage rejects unsafe identifiers.
+- Added JobManager transition guards, bounded lifecycle event retention, correlation IDs and `/api/v1/jobs/{job_id}/events` SSE. Running cancellation remains truthful and does not claim to terminate blocking provider calls.
+- Added process-local `Idempotency-Key` deduplication to evaluation job submission and RAG conversation deletion/document metadata listing.
+- Focused verification: `.\.venv\Scripts\python.exe -m pytest tests/test_api.py tests/test_dataset_registry.py tests/test_dataset_storage.py -q` -> `22 passed in 4.15s`; API suite -> `10 passed in 3.27s`; `compileall` passed.
+- Existing warnings remain: FastAPI/Starlette TestClient reports httpx2 compatibility and anyio BlockingPortal deprecations. Installed versions: FastAPI 0.141.1, Starlette 1.6.0, httpx 0.28.1, Pydantic 2.13.5, Uvicorn 0.52.4. No dependency change was made.
+- Remaining: benchmark/experiment/regression/red-team APIs, native token streaming, API-backed Streamlit mode, and final full deterministic rerun after this slice.
+
+### Final Phase 3 implementation continuation — 2026-12-24
+- Added operation job APIs for standard/RAG benchmark, prompt experiment, regression, static/adaptive red-team, RAG evaluation and judge calibration, plus result retrieval.
+- Added agent run/trajectory/evaluation retrieval endpoints and generalized idempotency/job submission helpers.
+- Added `GenerationStreamEvent`, native Ollama incremental streaming, Groq/OpenRouter SSE parsing, gateway streaming and shared process-local inference concurrency limiting.
+- Added Chat and RAG streaming endpoints; completed assistant messages are persisted only after text completion. Added explicit Streamlit Chat API mode through `LLMOPS_EXECUTION_MODE` and `LLMOPS_API_BASE_URL` with visible failures and no fallback.
+- Focused result after these changes: `29 passed` across API/gateway/provider tests, `compileall` passed. Full deterministic rerun and final Git review remain required.

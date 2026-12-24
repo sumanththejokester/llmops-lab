@@ -340,12 +340,14 @@ def test_ask_uses_history_and_persists_messages(tmp_path: Path):
             document,
             query,
             conversation_history=None,
+            generation_config=None,
         ):
             self.calls.append(
                 {
                     "document": document,
                     "query": query,
                     "conversation_history": conversation_history,
+                    "generation_config": generation_config,
                 }
             )
             return FakeResult()
@@ -398,3 +400,17 @@ def test_ask_uses_history_and_persists_messages(tmp_path: Path):
     assert loaded.messages[3].content == (
         "Yes, that is the grand total."
     )
+def test_update_generation_target_persists_provider_and_model(tmp_path: Path):
+    service = RAGChatService(tmp_path / "rag_chats")
+    conversation = service.create_conversation()
+
+    service.update_generation_target(
+        conversation.conversation_id,
+        provider="groq",
+        model="openai/gpt-oss-20b",
+    )
+
+    loaded = service.get_conversation(conversation.conversation_id)
+    assert loaded is not None
+    assert loaded.provider == "groq"
+    assert loaded.model == "openai/gpt-oss-20b"

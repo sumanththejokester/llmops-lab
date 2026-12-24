@@ -13,7 +13,13 @@ class FakeGateway:
         self.calls = []
 
     def generate(self, prompt, model=None, provider=None, **kwargs):
-        self.calls.append(prompt)
+        self.calls.append(
+            {
+                "prompt": prompt,
+                "model": model,
+                "provider": provider,
+            }
+        )
 
         class Result:
             pass
@@ -75,6 +81,8 @@ def test_runtime_returns_final_answer():
     assert result.success is True
     assert result.output == "The answer is 42."
     assert result.step_count == 1
+    assert result.model == "test-model"
+    assert result.provider == "test-provider"
 
 
 def test_runtime_executes_tool_then_returns_answer():
@@ -169,6 +177,36 @@ def test_runtime_respects_max_tool_calls():
     assert "tool call limit" in result.error.lower()
 
 
+def test_runtime_can_finish_after_last_allowed_tool_call():
+    runtime, _ = build_runtime(
+        [
+            'TOOL_CALL {"tool_name": "echo", "arguments": {"value": "one"}}',
+            "FINAL Done after the tool.",
+        ],
+        tools=[EchoTool()],
+        config=AgentConfig(max_tool_calls=1),
+    )
+
+    result = runtime.run("Use one tool then answer.")
+
+    assert result.success is True
+    assert result.tool_call_count == 1
+    assert result.output == "Done after the tool."
+
+
+def test_runtime_disables_tool_execution():
+    runtime, _ = build_runtime(
+        ['TOOL_CALL {"tool_name": "echo", "arguments": {"value": "one"}}'],
+        tools=[EchoTool()],
+        config=AgentConfig(tools_enabled=False),
+    )
+
+    result = runtime.run("Do not use tools.")
+
+    assert result.success is False
+    assert "disabled" in result.steps[0].error.lower()
+
+
 def test_runtime_rejects_empty_input():
     runtime, _ = build_runtime([
         "FINAL Done."
@@ -205,3 +243,18 @@ def test_runtime_preserves_generation_kwargs():
     )
 
     assert len(gateway.calls) == 1
+    
+def test_runtime_forwards_model_and_provider_overrides():
+    runtime, gateway = build_runtime(
+        ["FINAL Hello"]
+    )
+
+    result = runtime.run(
+        "Hello",
+        model="conversation-model",
+        provider="conversation-provider",
+    )
+
+    assert result.success is True
+    assert gateway.calls[0]["model"] == "conversation-model"
+    assert gateway.calls[0]["provider"] == "conversation-provider"

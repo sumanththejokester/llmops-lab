@@ -6,6 +6,7 @@ from app.datasets.serialization import (
     dataset_from_dict,
     dataset_to_json,
 )
+import re
 
 
 class DatasetStorage:
@@ -45,6 +46,10 @@ class DatasetStorage:
         version: str,
     ) -> Dataset:
 
+        if not re.fullmatch(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", name):
+            raise ValueError("Invalid dataset name.")
+        if not re.fullmatch(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$", version):
+            raise ValueError("Invalid dataset version.")
         filename = (
             f"{name}_v{version}.json"
         )

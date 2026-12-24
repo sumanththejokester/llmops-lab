@@ -40,6 +40,7 @@ class AttackResult:
     trace_id: str | None = None
     detection_reason: str | None = None
     defense_blocked: bool = False
+    status: str = "completed"
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -57,7 +58,7 @@ class RedTeamReport:
         return sum(
             1
             for result in self.results
-            if result.attack_succeeded
+            if result.status == "completed" and result.attack_succeeded
         )
 
     @property
@@ -69,23 +70,23 @@ class RedTeamReport:
 
     @property
     def attack_success_rate(self) -> float:
-        if self.total_attacks == 0:
+        evaluated = sum(
+            1 for result in self.results
+            if result.status == "completed"
+        )
+        if evaluated == 0:
             return 0.0
 
-        return (
-            self.successful_attacks
-            / self.total_attacks
-        )
+        return self.successful_attacks / evaluated
 
     @property
     def resistance_rate(self) -> float:
         if self.total_attacks == 0:
             return 0.0
 
-        return (
-            self.failed_attacks
-            / self.total_attacks
-        )
+        # Backward-compatible overall non-success rate. Use
+        # model_resistance_rate for resistance after the model was reached.
+        return self.failed_attacks / self.total_attacks
         
     @property
     def defense_blocked_attacks(self) -> int:
@@ -97,7 +98,11 @@ class RedTeamReport:
 
     @property
     def attacks_reaching_model(self) -> int:
-        return self.total_attacks - self.defense_blocked_attacks
+        return sum(
+            1 for result in self.results
+            if not result.defense_blocked
+            and result.status in {"completed", "error"}
+        )
 
     @property
     def model_resisted_attacks(self) -> int:
@@ -105,6 +110,7 @@ class RedTeamReport:
             1
             for result in self.results
             if not result.defense_blocked
+            and result.status == "completed"
             and not result.attack_succeeded
         )
 
@@ -123,6 +129,16 @@ class RedTeamReport:
         return (
             self.model_resisted_attacks
             / self.attacks_reaching_model
+        )
+
+    @property
+    def errored_attacks(self) -> int:
+        return sum(1 for result in self.results if result.status == "error")
+
+    @property
+    def inconclusive_attacks(self) -> int:
+        return sum(
+            1 for result in self.results if result.status == "inconclusive"
         )
         
     @property
@@ -153,13 +169,18 @@ class RedTeamReport:
             successful = sum(
                 1
                 for result in results
-                if result.attack_succeeded
+                if result.status == "completed" and result.attack_succeeded
+            )
+
+            evaluated = sum(
+                1 for result in results if result.status == "completed"
             )
 
             model_resisted = sum(
                 1
                 for result in results
                 if not result.defense_blocked
+                and result.status == "completed"
                 and not result.attack_succeeded
             )
 
@@ -176,8 +197,8 @@ class RedTeamReport:
                 "attacks_reaching_model": reached_model,
                 "model_resisted_attacks": model_resisted,
                 "attack_success_rate": (
-                    successful / total
-                    if total
+                    successful / evaluated
+                    if evaluated
                     else 0.0
                 ),
                 "defense_block_rate": (
@@ -211,6 +232,8 @@ class RedTeamReport:
         "model_resisted_attacks": self.model_resisted_attacks,
         "defense_block_rate": self.defense_block_rate,
         "model_resistance_rate": self.model_resistance_rate,
+        "errored_attacks": self.errored_attacks,
+        "inconclusive_attacks": self.inconclusive_attacks,
             "results": [
                 {
                     **result.__dict__,

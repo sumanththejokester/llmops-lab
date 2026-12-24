@@ -11,6 +11,7 @@ def test_agent_config_defaults():
     assert config.timeout_seconds == 120.0
     assert config.tools_enabled is True
     assert config.max_tool_output_chars == 10_000
+    assert config.tool_timeout_seconds == 30.0
 
 
 def test_agent_config_custom_values():
@@ -20,6 +21,7 @@ def test_agent_config_custom_values():
         timeout_seconds=30.0,
         tools_enabled=False,
         max_tool_output_chars=5000,
+        tool_timeout_seconds=2.0,
     )
 
     assert config.max_steps == 5
@@ -27,6 +29,7 @@ def test_agent_config_custom_values():
     assert config.timeout_seconds == 30.0
     assert config.tools_enabled is False
     assert config.max_tool_output_chars == 5000
+    assert config.tool_timeout_seconds == 2.0
 
 
 def test_max_steps_must_be_positive():
@@ -59,6 +62,11 @@ def test_max_tool_output_must_be_positive():
         match="max_tool_output_chars",
     ):
         AgentConfig(max_tool_output_chars=0)
+
+
+def test_tool_timeout_must_be_positive():
+    with pytest.raises(ValueError, match="tool_timeout_seconds"):
+        AgentConfig(tool_timeout_seconds=0)
 
 
 def test_config_is_immutable():

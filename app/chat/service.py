@@ -1,6 +1,7 @@
 from typing import Any
 from uuid import uuid4
 
+from app.agent.runtime import AgentRuntime
 from app.chat.models import (
     ChatConversation,
     ChatResponse,
@@ -15,8 +16,10 @@ class ChatService:
     def __init__(
         self,
         gateway: ModelGateway,
+        agent_runtime: AgentRuntime | None = None,
     ):
         self.gateway = gateway
+        self.agent_runtime = agent_runtime
         self._conversations: dict[str, ChatConversation] = {}
 
     @staticmethod
@@ -96,6 +99,7 @@ class ChatService:
         model: str | None = None,
         provider: str | None = None,
         use_auto_routing: bool | None = None,
+        use_agent: bool = False,
         **generation_kwargs: Any,
     ) -> ChatResponse:
         if not isinstance(content, str):
@@ -127,6 +131,69 @@ class ChatService:
             role="user",
             content=content,
         )
+        
+        if use_agent:
+            if self.agent_runtime is None:
+                raise RuntimeError("Agent runtime is not configured.")
+            
+            generation_kwargs.setdefault("num_predict", 2048)
+            agent_result = self.agent_runtime.run(
+                content,
+                model=conversation.model,
+                provider=conversation.provider,
+                **generation_kwargs,
+            )
+
+            if not getattr(agent_result, "success", False) or not isinstance(
+                getattr(agent_result, "output", None), str
+            ) or not agent_result.output.strip():
+                error = getattr(agent_result, "error", None) or "Agent execution failed."
+                raise RuntimeError(error)
+
+            response_model = getattr(
+                agent_result,
+                "model",
+                conversation.model,
+            ) or conversation.model or "unknown"
+
+            response_provider = getattr(
+                agent_result,
+                "provider",
+                conversation.provider,
+            ) or conversation.provider or "unknown"
+
+            routing_reason = None
+
+            metadata = {
+                "history_messages": conversation.message_count,
+                "agent": True,
+            }
+
+            run_id = getattr(agent_result, "run_id", None)
+            trace_id = getattr(agent_result, "trace_id", None)
+
+            assistant_message = conversation.add_message(
+                role="assistant",
+                content=agent_result.output,
+                metadata={
+                    "model": response_model,
+                    "provider": response_provider,
+                    "run_id": run_id,
+                    "trace_id": trace_id,
+                    "agent": True,
+                },
+            )
+
+            return ChatResponse(
+                conversation_id=conversation.conversation_id,
+                message=assistant_message,
+                model=response_model,
+                provider=response_provider,
+                run_id=run_id,
+                trace_id=trace_id,
+                routing_reason=routing_reason,
+                metadata=metadata,
+            )
 
         prompt = self._build_prompt(conversation)
 
@@ -231,3 +298,4 @@ class ChatService:
         lines.append("ASSISTANT:")
 
         return "\n\n".join(lines)
+

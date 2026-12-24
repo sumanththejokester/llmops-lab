@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
+from app.core.config import settings
 
 @dataclass
 class RAGChatMessage:
@@ -69,8 +70,8 @@ class RAGChatConversation:
     document_filename: str | None = None
     document_path: str | None = None
 
-    provider: str = "ollama"
-    model: str = "qwen3:4b"
+    provider: str = settings.default_provider
+    model: str = settings.default_model
 
     messages: list[RAGChatMessage] = field(default_factory=list)
 
@@ -164,7 +165,7 @@ class RAGChatConversation:
             document_filename=data.get("document_filename"),
             document_path=data.get("document_path"),
             provider=data.get("provider", "ollama"),
-            model=data.get("model", "qwen3:4b"),
+            model=data.get("model", settings.default_model),
             messages=[
                 RAGChatMessage.from_dict(message)
                 for message in data.get("messages", [])

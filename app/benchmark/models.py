@@ -39,6 +39,8 @@ class BenchmarkCaseResult:
     metadata: dict[str, Any] = field(
         default_factory=dict
     )
+    status: str = "completed"
+    error: str | None = None
 
 
 @dataclass

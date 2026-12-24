@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from app.models.gateway import ModelGateway
-
 from app.rag.context.builder import DefaultContextBuilder
+from app.core.config import settings
 from app.rag.citations.builder import CitationBuilder
 from app.rag.generation.service import RAGGenerationService
 from app.rag.prompting.builder import DefaultPromptBuilder
@@ -13,7 +12,7 @@ from app.rag.retrieval.hybrid import HybridRetrievalEngine
 from app.rag.retrieval.pipeline import RetrievalRerankingPipeline
 from app.rag.vectorstore.in_memory import InMemoryVectorStore
 from app.rag.vectorstore.indexer import VectorIndexer
-
+from app.models.factory import build_model_gateway
 from app.rag_evaluation.generation_evaluator import (
     RAGGenerationEvaluator,
 )
@@ -46,6 +45,10 @@ class RAGBenchmarkPipeline:
 
 def build_rag_benchmark_pipeline(
     chunks,
+    *,
+    judge_provider: str = settings.default_provider,
+    judge_model: str = settings.default_model,
+    gateway=None,
 ) -> RAGBenchmarkPipeline:
     """
     Build the shared RAG infrastructure for benchmarking.
@@ -121,7 +124,7 @@ def build_rag_benchmark_pipeline(
     # 6. GATEWAY / GENERATION
     # ---------------------------------------------------------
 
-    gateway = ModelGateway()
+    gateway = gateway or build_model_gateway()
 
     generation_service = RAGGenerationService(
         gateway=gateway,
@@ -133,8 +136,8 @@ def build_rag_benchmark_pipeline(
 
     judge = RAGLLMJudge(
         gateway=gateway,
-        provider="ollama",
-        model="qwen3:4b",
+        provider=judge_provider,
+        model=judge_model,
         temperature=0.0,
         max_tokens=500,
     )

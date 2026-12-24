@@ -1,40 +1,13 @@
 from typing import Any
 
 from app.models.registry import ModelRegistry
+from app.models.catalog import build_model_catalog
 from app.models.router import ModelRoute, RoutingRequest
 from app.models.router_service import ModelRouter
 
 
 def build_default_registry() -> ModelRegistry:
-    registry = ModelRegistry()
-
-    registry.register(
-        ModelRoute(
-            model="qwen3:4b",
-            provider="ollama",
-            priority=10,
-            enabled=True,
-            metadata={
-                "quality_score": 0.90,
-                "expected_latency_ms": 15000,
-            },
-        )
-    )
-    
-    registry.register(
-        ModelRoute(
-            model="llama3.2:3b",
-            provider="ollama",
-            priority=8,
-            enabled=True,
-            metadata={
-                "quality_score": 0.80,
-                "expected_latency_ms": 18000,
-            },
-        )
-    )
-
-    return registry
+    return build_model_catalog().to_registry()
 
 
 def get_routing_summary() -> dict[str, Any]:

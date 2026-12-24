@@ -10,9 +10,33 @@ class FilesystemTool(BaseTool):
         "Read, write, list, and inspect files within the configured "
         "agent workspace."
     )
+    argument_schema = {
+        "operation": {
+            "type": "string",
+            "description": "Filesystem operation: read, write, list, or exists.",
+            "required": True,
+        },
+        "path": {
+            "type": "string",
+            "description": "Path relative to the agent workspace.",
+            "required": False,
+        },
+        "content": {
+            "type": "string",
+            "description": "Content to write when using the write operation.",
+            "required": False,
+        },
+    }
 
-    def __init__(self, workspace: str | Path = "data/agent_workspace"):
+    def __init__(
+        self,
+        workspace: str | Path = "data/agent_workspace",
+        max_file_bytes: int = 1_000_000,
+    ):
+        if max_file_bytes <= 0:
+            raise ValueError("max_file_bytes must be greater than 0.")
         self.workspace = Path(workspace).resolve()
+        self.max_file_bytes = max_file_bytes
         self.workspace.mkdir(parents=True, exist_ok=True)
 
     def run(self, arguments: dict[str, Any]) -> Any:
@@ -50,6 +74,12 @@ class FilesystemTool(BaseTool):
                 "Path must remain inside the agent workspace."
             )
 
+        if target != self.workspace and (
+            target.is_symlink()
+            or (hasattr(target, "is_junction") and target.is_junction())
+        ):
+            raise ValueError("Symbolic links and junctions are not allowed.")
+
         return target
 
     def _read(self, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -60,6 +90,9 @@ class FilesystemTool(BaseTool):
 
         if not path.is_file():
             raise ValueError("Path is not a file.")
+
+        if path.stat().st_size > self.max_file_bytes:
+            raise ValueError("File exceeds the configured size limit.")
 
         return {
             "success": True,
@@ -73,6 +106,9 @@ class FilesystemTool(BaseTool):
 
         if not isinstance(content, str):
             raise TypeError("content must be a string.")
+
+        if len(content.encode("utf-8")) > self.max_file_bytes:
+            raise ValueError("Content exceeds the configured size limit.")
 
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")

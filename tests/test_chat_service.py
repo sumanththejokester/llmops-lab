@@ -1,3 +1,5 @@
+import pytest
+
 from app.chat.service import ChatService
 from app.models.gateway import GatewayResult, RoutedGatewayResult
 from app.models.router import RoutingDecision
@@ -285,3 +287,176 @@ def test_auto_routing_can_be_enabled_for_existing_conversation():
     assert conversation.use_auto_routing is True
     assert conversation.model is None
     assert conversation.provider is None
+
+def test_agent_runtime_can_be_injected():
+    gateway = FakeGateway()
+
+    class FakeAgentRuntime:
+        def run(self, user_input, **kwargs):
+            return type(
+                "AgentResult",
+                (),
+                {
+                    "success": True,
+                    "output": "agent response",
+                    "model": "qwen3:4b",
+                    "provider": "ollama",
+                    "run_id": "agent-run-1",
+                    "trace_id": "agent-trace-1",
+                },
+            )()
+
+    agent_runtime = FakeAgentRuntime()
+    service = ChatService(
+        gateway,
+        agent_runtime=agent_runtime,
+    )
+
+    conversation = service.create_conversation(
+        model="qwen3:4b",
+        provider="ollama",
+    )
+
+    assert service.agent_runtime is agent_runtime
+    assert conversation.conversation_id
+    
+def test_send_message_can_use_agent_runtime():
+    gateway = FakeGateway()
+
+    class FakeAgentRuntime:
+        def __init__(self):
+            self.calls = []
+
+        def run(self, user_input, **kwargs):
+            self.calls.append((user_input, kwargs))
+            return type(
+                "AgentResult",
+                (),
+                {
+                    "success": True,
+                    "output": "agent response",
+                    "model": "qwen3:4b",
+                    "provider": "ollama",
+                    "run_id": "agent-run-1",
+                    "trace_id": "agent-trace-1",
+                },
+            )()
+
+    agent_runtime = FakeAgentRuntime()
+    service = ChatService(
+        gateway,
+        agent_runtime=agent_runtime,
+    )
+
+    conversation = service.create_conversation(
+        model="qwen3:4b",
+        provider="ollama",
+    )
+
+    response = service.send_message(
+        conversation.conversation_id,
+        "Calculate 125 * 8.",
+        use_agent=True,
+    )
+
+    assert response.message.content == "agent response"
+    assert len(agent_runtime.calls) == 1
+    assert agent_runtime.calls[0][0] == "Calculate 125 * 8."
+
+
+def test_agent_response_preserves_model_provider_for_auto_conversation():
+    gateway = FakeGateway()
+
+    class FakeAgentRuntime:
+        def run(self, user_input, **kwargs):
+            return type(
+                "AgentResult",
+                (),
+                {
+                    "success": True,
+                    "output": "10",
+                    "model": "qwen3:4b",
+                    "provider": "ollama",
+                    "run_id": "agent-run-1",
+                    "trace_id": "agent-trace-1",
+                },
+            )()
+
+    service = ChatService(
+        gateway,
+        agent_runtime=FakeAgentRuntime(),
+    )
+    conversation = service.create_conversation(use_auto_routing=True)
+
+    response = service.send_message(
+        conversation.conversation_id,
+        "Calculate 125 * 8.",
+        use_agent=True,
+    )
+
+    assert response.model == "qwen3:4b"
+    assert response.provider == "ollama"
+    assert response.message.metadata["model"] == "qwen3:4b"
+    assert response.message.metadata["provider"] == "ollama"
+
+def test_agent_runtime_receives_agent_generation_budget():
+    gateway = FakeGateway()
+
+    class FakeAgentRuntime:
+        def __init__(self):
+            self.calls = []
+
+        def run(self, user_input, **kwargs):
+            self.calls.append(kwargs)
+            return type(
+                "AgentResult",
+                (),
+                {
+                    "success": True,
+                    "output": "agent response",
+                    "model": "qwen3:4b",
+                    "provider": "ollama",
+                    "run_id": "agent-run-1",
+                    "trace_id": "agent-trace-1",
+                },
+            )()
+
+    agent_runtime = FakeAgentRuntime()
+    service = ChatService(gateway, agent_runtime=agent_runtime)
+
+    conversation = service.create_conversation(
+        model="qwen3:4b",
+        provider="ollama",
+    )
+
+    service.send_message(
+        conversation.conversation_id,
+        "Calculate 125 * 8.",
+        use_agent=True,
+    )
+
+    assert agent_runtime.calls[0]["num_predict"] >= 1024
+
+
+def test_failed_agent_result_is_not_persisted_as_assistant_message():
+    gateway = FakeGateway()
+
+    class FailedAgentRuntime:
+        def run(self, user_input, **kwargs):
+            return type(
+                "AgentResult",
+                (),
+                {"success": False, "output": None, "error": "malformed response"},
+            )()
+
+    service = ChatService(gateway, agent_runtime=FailedAgentRuntime())
+    conversation = service.create_conversation(model="qwen3:4b", provider="ollama")
+
+    with pytest.raises(RuntimeError, match="malformed response"):
+        service.send_message(
+            conversation.conversation_id,
+            "Use the agent.",
+            use_agent=True,
+        )
+
+    assert not any(message.role == "assistant" for message in conversation.messages)

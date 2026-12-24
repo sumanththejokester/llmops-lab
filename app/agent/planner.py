@@ -70,14 +70,7 @@ class AgentPlanner:
     - Do NOT write anything after the tool-call JSON.
     - Use only tools listed above.
     - TOOL_CALL must contain valid JSON.
-    - For calculator, the argument must be:
-    {{"expression": "<mathematical expression>"}}
-
-    Examples:
-
-    User: What is 25 * 4?
-    Assistant:
-    TOOL_CALL {{"tool_name": "calculator", "arguments": {{"expression": "25 * 4"}}}}
+    
 
     User: What is the capital of France?
     Assistant:
@@ -98,12 +91,33 @@ class AgentPlanner:
     ) -> PlannerResponse:
         prompt = self.build_prompt(user_input, history)
 
-        result = self.gateway.generate(
-            prompt,
-            model=self.model,
-            provider=self.provider,
-            **kwargs,
-        )
+        model = kwargs.pop("model", self.model)
+        provider = kwargs.pop("provider", self.provider)
+
+        parent_run_id = kwargs.pop("_parent_run_id", None)
+        parent_trace_id = kwargs.pop("_parent_trace_id", None)
+        if hasattr(self.gateway, "generate_with_context"):
+            gateway_result = self.gateway.generate_with_context(
+                prompt,
+                model=model,
+                provider=provider,
+                _parent_run_id=parent_run_id,
+                _parent_trace_id=parent_trace_id,
+                **kwargs,
+            )
+            result = gateway_result.generation
+            correlation = {
+                "run_id": gateway_result.run_id,
+                "trace_id": gateway_result.trace_id,
+            }
+        else:
+            result = self.gateway.generate(
+                prompt,
+                model=model,
+                provider=provider,
+                **kwargs,
+            )
+            correlation = {}
 
         return PlannerResponse(
             text=result.text,
@@ -111,6 +125,7 @@ class AgentPlanner:
                 "model": result.model,
                 "provider": result.provider,
                 "latency_ms": result.latency_ms,
+                **correlation,
             },
         )
 
@@ -122,6 +137,12 @@ class AgentPlanner:
 
         for name in self.tool_registry.list():
             tool = self.tool_registry.get(name)
+
             lines.append(f"- {tool.name}: {tool.description}")
+
+            if getattr(tool, "argument_schema", None):
+                lines.append(
+                    f"  Arguments: {tool.argument_schema}"
+                )
 
         return "\n".join(lines)

@@ -127,3 +127,19 @@ def test_requires_string_operation(tmp_path):
         tool({
             "operation": 123,
         })
+
+
+def test_filesystem_read_has_size_limit(tmp_path):
+    path = tmp_path / "large.txt"
+    path.write_text("123456", encoding="utf-8")
+    tool = FilesystemTool(tmp_path, max_file_bytes=5)
+
+    with pytest.raises(ValueError, match="size limit"):
+        tool({"operation": "read", "path": "large.txt"})
+
+
+def test_filesystem_write_has_size_limit(tmp_path):
+    tool = FilesystemTool(tmp_path, max_file_bytes=5)
+
+    with pytest.raises(ValueError, match="size limit"):
+        tool({"operation": "write", "path": "large.txt", "content": "123456"})

@@ -1,11 +1,13 @@
 from dataclasses import dataclass, field
 from typing import Any
+
+from app.core.config import settings
 from app.rag.citations.models import Citation
 
 @dataclass
 class RAGGenerationConfig:
-    provider: str = "ollama"
-    model: str = "qwen3:4b"
+    provider: str = settings.default_provider
+    model: str = settings.default_model
     temperature: float = 0.2
     max_tokens: int = 5000
     think: bool = False

@@ -5,7 +5,9 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+from app.core.config import settings
 from app.rag.models import Document
+from app.rag.generation.models import RAGGenerationConfig
 from app.rag_chat.models import (
     RAGChatConversation,
     RAGChatMessage,
@@ -78,8 +80,8 @@ class RAGChatService:
     def create_conversation(
         self,
         title: str = "New RAG Chat",
-        model: str = "qwen3:4b",
-        provider: str = "ollama",
+        model: str = settings.default_model,
+        provider: str = settings.default_provider,
     ) -> RAGChatConversation:
         conversation = RAGChatConversation(
             title=title,
@@ -179,6 +181,38 @@ class RAGChatService:
         target.rename(title)
         self._save_all(conversations)
 
+        return target
+
+    def update_generation_target(
+        self,
+        conversation_id: str,
+        *,
+        model: str,
+        provider: str,
+    ) -> RAGChatConversation:
+        """Persist the provider/model used for future RAG answers."""
+        if not model.strip() or not provider.strip():
+            raise ValueError("model and provider must not be empty.")
+
+        conversations = self._load_all()
+        target = next(
+            (
+                conversation
+                for conversation in conversations
+                if conversation.conversation_id == conversation_id
+            ),
+            None,
+        )
+
+        if target is None:
+            raise ValueError(
+                f"Conversation not found: {conversation_id}"
+            )
+
+        target.model = model
+        target.provider = provider
+        target.updated_at = datetime.now(timezone.utc)
+        self._save_all(conversations)
         return target
 
     # ------------------------------------------------------------------
@@ -353,10 +387,23 @@ class RAGChatService:
 
         # Generate the answer using both document context
         # and previous conversation history.
+        base_generation = getattr(
+            getattr(rag_service, "config", None),
+            "generation",
+            RAGGenerationConfig(),
+        )
+
         result = rag_service.ask(
             document=document,
             query=query,
             conversation_history=conversation_history,
+            generation_config=RAGGenerationConfig(
+                provider=conversation.provider,
+                model=conversation.model,
+                temperature=base_generation.temperature,
+                max_tokens=base_generation.max_tokens,
+                think=base_generation.think,
+            ),
         )
 
         # Persist the user's question.

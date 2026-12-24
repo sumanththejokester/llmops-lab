@@ -1,15 +1,82 @@
+import os
 from dataclasses import dataclass
 from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
+
+def _env(name: str, default: str) -> str:
+    value = os.getenv(name)
+    return value if value else default
+
+
+def _env_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an integer.") from exc
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean.")
 
 
 @dataclass(frozen=True)
 class Settings:
-    default_provider: str = "ollama"
-    default_model: str = "qwen3:4b"
+    default_provider: str = _env("LLM_DEFAULT_PROVIDER", "ollama")
+    default_model: str = _env("LLM_DEFAULT_MODEL", "qwen3:4b")
 
-    ollama_host: str = "http://localhost:11434"
+    ollama_host: str = _env("OLLAMA_HOST", "http://localhost:11434")
 
-    run_log_path: str = "data/runs/runs.jsonl"
+    openrouter_api_key: str | None = os.getenv("OPENROUTER_API_KEY")
+    openrouter_base_url: str = _env(
+        "OPENROUTER_BASE_URL",
+        "https://openrouter.ai/api/v1",
+    )
+
+    groq_api_key: str | None = os.getenv("GROQ_API_KEY")
+    groq_base_url: str = _env(
+        "GROQ_BASE_URL",
+        "https://api.groq.com/openai/v1",
+    )
+    groq_free_eligibility_verified: bool = _env_bool(
+        "GROQ_FREE_ELIGIBILITY_VERIFIED",
+        False,
+    )
+    openrouter_free_eligibility_verified: bool = _env_bool(
+        "OPENROUTER_FREE_ELIGIBILITY_VERIFIED",
+        False,
+    )
+
+    openrouter_requests_per_minute: int = _env_int(
+        "OPENROUTER_REQUESTS_PER_MINUTE",
+        20,
+    )
+    openrouter_requests_per_day: int = _env_int(
+        "OPENROUTER_REQUESTS_PER_DAY",
+        50,
+    )
+    rate_limit_max_wait_seconds: float = float(
+        _env("RATE_LIMIT_MAX_WAIT_SECONDS", "5")
+    )
+    provider_max_retries: int = _env_int("PROVIDER_MAX_RETRIES", 2)
+    inference_max_concurrency: int = _env_int("INFERENCE_MAX_CONCURRENCY", 1)
+
+    run_log_path: str = _env("RUN_LOG_PATH", "data/runs/runs.jsonl")
 
     project_root: Path = Path(".")
 

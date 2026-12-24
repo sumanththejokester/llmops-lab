@@ -12,6 +12,13 @@ class PythonTool(BaseTool):
         "Execute Python code and return its output. "
         "Use this for calculations, data processing, and Python operations."
     )
+    argument_schema = {
+        "code": {
+            "type": "string",
+            "description": "Python code to execute.",
+            "required": True,
+        }
+    }
 
     _safe_builtins = {
         "abs": abs,

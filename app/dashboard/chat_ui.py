@@ -1,13 +1,16 @@
 import json
+import os
 from pathlib import Path
 
 import streamlit as st
 
+from app.agent.factory import build_agent_runtime
 from app.chat.models import ChatConversation, ChatMessage
 from app.chat.service import ChatService
-from app.models.gateway import ModelGateway
 from app.models.router_service import ModelRouter
 from app.dashboard.routing_data import build_default_registry
+from app.models.factory import build_model_gateway
+from app.dashboard.api_client import ApiChatService
 
 
 def get_chat_history_path() -> Path:
@@ -105,12 +108,15 @@ def build_chat_service() -> ChatService:
     registry = build_default_registry()
     router = ModelRouter(registry)
 
-    gateway = ModelGateway(
+    gateway = build_model_gateway(
         router=router,
     )
 
+    agent_runtime = build_agent_runtime(gateway)
+
     return ChatService(
         gateway=gateway,
+        agent_runtime=agent_runtime,
     )
 
 
@@ -118,8 +124,14 @@ def initialize_chat_state() -> None:
     """Initialize Streamlit state required by the Chat UI."""
 
     if "chat_service" not in st.session_state:
-        st.session_state.chat_service = build_chat_service()
-        load_chat_history()
+        mode = os.getenv("LLMOPS_EXECUTION_MODE", "embedded").strip().lower()
+        if mode == "api":
+            st.session_state.chat_service = ApiChatService()
+        elif mode == "embedded":
+            st.session_state.chat_service = build_chat_service()
+            load_chat_history()
+        else:
+            raise RuntimeError("LLMOPS_EXECUTION_MODE must be 'embedded' or 'api'.")
 
     if "chat_conversation_id" not in st.session_state:
         st.session_state.chat_conversation_id = None
@@ -134,6 +146,9 @@ def initialize_chat_state() -> None:
 def get_available_models() -> list[str]:
     """Return models currently registered in the routing registry."""
 
+    if isinstance(st.session_state.get("chat_service"), ApiChatService):
+        data = st.session_state.chat_service._request("GET", "/api/v1/models")
+        return sorted(f"{item['provider']}/{item['model']}" for item in data["items"] if item.get("enabled"))
     registry = build_default_registry()
 
     routes = registry.list(
@@ -222,6 +237,12 @@ def delete_selected_chat(
 ) -> None:
     """Delete a saved conversation and select a fallback thread."""
     service = st.session_state.chat_service
+    if isinstance(service, ApiChatService):
+        service.delete_conversation(conversation_id)
+        remaining = service.list_conversations()
+        st.session_state.chat_conversation_id = remaining[-1].conversation_id if remaining else None
+        st.session_state.chat_model_selection = "Auto"
+        return
     if conversation_id not in service._conversations:
         return
 
@@ -643,8 +664,9 @@ def render_chat() -> None:
                         conversation_id,
                         prompt,
                         temperature=0.0,
-                        num_predict=512,
+                        num_predict=2048,
                         think=False,
+                        use_agent=True,
                     )
 
                     st.markdown(
@@ -670,3 +692,5 @@ def render_chat() -> None:
                     st.error(
                         f"Chat generation failed: {exc}"
                     )
+
+

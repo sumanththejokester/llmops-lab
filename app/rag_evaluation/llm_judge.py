@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from app.core.config import settings
 from app.models.gateway import ModelGateway
 
 
@@ -33,8 +34,8 @@ class JudgeResult:
 class RAGLLMJudge:
     """LLM-as-a-judge for RAG generation quality."""
 
-    DEFAULT_MODEL = "qwen3:4b"
-    DEFAULT_PROVIDER = "ollama"
+    DEFAULT_MODEL = settings.default_model
+    DEFAULT_PROVIDER = settings.default_provider
 
     def __init__(
         self,

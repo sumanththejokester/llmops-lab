@@ -9,6 +9,13 @@ class BrowserTool(BaseTool):
         "Search the web and return relevant search results. "
         "Use this when current or external information is needed."
     )
+    argument_schema = {
+        "query": {
+            "type": "string",
+            "description": "Web search query.",
+            "required": True,
+        }
+    }
 
     def __init__(
         self,

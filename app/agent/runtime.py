@@ -1,7 +1,9 @@
 from typing import Any
+import time
+import uuid
 
 from app.agent.config import AgentConfig
-from app.agent.executor import AgentExecutor
+from app.agent.executor import AgentExecutor, ToolExecutionResult
 from app.agent.models import AgentResult, AgentState, AgentStep
 from app.agent.parser import AgentResponseParser
 from app.agent.planner import AgentPlanner
@@ -32,13 +34,23 @@ class AgentRuntime:
             raise ValueError("user_input must not be empty.")
 
         state = AgentState(input_text=user_input)
+        agent_run_id = str(uuid.uuid4())
+        agent_trace_id = str(uuid.uuid4())
+        started = time.monotonic()
+        response_model: str | None = None
+        response_provider: str | None = None
+        last_generation_run_id: str | None = None
+        last_generation_trace_id: str | None = None
 
         for step_number in range(1, self.config.max_steps + 1):
             if state.finished:
                 break
 
-            if self._tool_call_count(state) >= self.config.max_tool_calls:
-                state.error = "Maximum tool call limit reached."
+            if time.monotonic() - started >= self.config.timeout_seconds:
+                state.error = (
+                    f"Agent execution exceeded {self.config.timeout_seconds:.1f}s; "
+                    "the current operation was not forcibly terminated."
+                )
                 break
 
             step = AgentStep(
@@ -50,7 +62,22 @@ class AgentRuntime:
                 planner_response = self.planner.plan(
                     user_input,
                     history=state.messages,
+                    _parent_run_id=agent_run_id,
+                    _parent_trace_id=agent_trace_id,
                     **generation_kwargs,
+                )
+
+                response_model = planner_response.metadata.get("model")
+                response_provider = planner_response.metadata.get("provider")
+                last_generation_run_id = planner_response.metadata.get("run_id")
+                last_generation_trace_id = planner_response.metadata.get("trace_id")
+                step.metadata.update(
+                    {
+                        "agent_run_id": agent_run_id,
+                        "agent_trace_id": agent_trace_id,
+                        "generation_run_id": last_generation_run_id,
+                        "generation_trace_id": last_generation_trace_id,
+                    }
                 )
 
                 step.model_output = planner_response.text
@@ -71,11 +98,25 @@ class AgentRuntime:
                     break
 
                 if parsed.tool_call is not None:
+                    if self._tool_call_count(state) >= self.config.max_tool_calls:
+                        step.error = "Maximum tool call limit reached."
+                        step.ended_at = self._now()
+                        state.add_step(step)
+                        state.error = step.error
+                        break
+
                     step.tool_call = parsed.tool_call
 
-                    execution = self.executor.execute(
-                        parsed.tool_call
-                    )
+                    if not self.config.tools_enabled:
+                        execution = ToolExecutionResult(
+                            success=False,
+                            tool_name=parsed.tool_call.tool_name,
+                            error="Tool execution is disabled for this agent.",
+                        )
+                    else:
+                        execution = self.executor.execute(
+                            parsed.tool_call
+                        )
 
                     step.tool_output = execution.output
                     step.error = execution.error
@@ -114,8 +155,19 @@ class AgentRuntime:
             input_text=user_input,
             output=state.final_output,
             success=state.finished and state.error is None,
+            model=response_model,
+            provider=response_provider,
+            run_id=agent_run_id,
+            trace_id=agent_trace_id,
             steps=state.steps,
             error=state.error,
+            metadata={
+                "agent_run_id": agent_run_id,
+                "agent_trace_id": agent_trace_id,
+                "last_generation_run_id": last_generation_run_id,
+                "last_generation_trace_id": last_generation_trace_id,
+                "duration_ms": (time.monotonic() - started) * 1000,
+            },
         )
 
     def _tool_call_count(self, state: AgentState) -> int:

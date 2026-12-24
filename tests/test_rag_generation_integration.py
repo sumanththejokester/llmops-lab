@@ -1,3 +1,5 @@
+import pytest
+
 from app.models.gateway import ModelGateway
 from app.rag.chunking.models import ChunkingConfig
 from app.rag.chunking.recursive import RecursiveChunkingStrategy
@@ -18,6 +20,7 @@ from app.rag.vectorstore.indexer import VectorIndexer
 from app.rag.vectorstore.in_memory import InMemoryVectorStore
 
 
+@pytest.mark.integration
 def test_real_rag_generation_pipeline():
     document = Document(
         document_id="rag-demo",

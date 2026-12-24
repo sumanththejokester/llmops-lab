@@ -79,3 +79,17 @@ def test_calculator_rejects_unsupported_operator():
 
     with pytest.raises(ValueError, match="Unsupported operator"):
         tool({"expression": "2 << 1"})
+
+
+def test_calculator_rejects_excessive_expression_length():
+    tool = CalculatorTool()
+
+    with pytest.raises(ValueError, match="maximum length"):
+        tool({"expression": "1" * 513})
+
+
+def test_calculator_rejects_excessive_exponent():
+    tool = CalculatorTool()
+
+    with pytest.raises(ValueError, match="Exponent"):
+        tool({"expression": "2 ** 101"})

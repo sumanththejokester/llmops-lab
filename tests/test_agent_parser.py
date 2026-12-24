@@ -161,3 +161,41 @@ FINAL The answer is 1000."""
     parsed = parser.parse(response)
 
     assert parsed.final_answer == "The answer is 1000."
+    
+def test_parser_handles_reasoning_before_tool_call_without_think_tags():
+    parser = AgentResponseParser()
+
+    response = """Let me calculate this using Python.
+
+TOOL_CALL {"tool_name": "python", "arguments": {"code": "print(2 + 3)"}}"""
+
+    parsed = parser.parse(response)
+
+    assert parsed.tool_call is not None
+    assert parsed.tool_call.tool_name == "python"
+    assert parsed.tool_call.arguments == {
+        "code": "print(2 + 3)"
+    }
+
+
+def test_parser_rejects_incidental_final_in_reasoning():
+    parser = AgentResponseParser()
+
+    with pytest.raises(ValueError):
+        parser.parse("I considered FINAL Paris, but no action was produced.")
+
+
+def test_parser_rejects_conflicting_protocol_actions():
+    parser = AgentResponseParser()
+
+    with pytest.raises(ValueError, match="exactly one"):
+        parser.parse("FINAL first\nTOOL_CALL {\"tool_name\": \"calculator\"}")
+
+
+def test_parser_rejects_unexpected_tool_fields():
+    parser = AgentResponseParser()
+
+    with pytest.raises(ValueError, match="unexpected fields"):
+        parser.parse(
+            'TOOL_CALL {"tool_name": "calculator", "extra": true}'
+        )

@@ -147,3 +147,21 @@ def test_planner_preserves_generation_kwargs():
 
     assert gateway.calls[0]["kwargs"]["temperature"] == 0.0
     assert gateway.calls[0]["kwargs"]["num_predict"] == 128
+    
+def test_plan_accepts_model_and_provider_overrides():
+    gateway = FakeGateway()
+    planner = AgentPlanner(
+        gateway=gateway,
+        tool_registry=ToolRegistry(),
+        model="default-model",
+        provider="default-provider",
+    )
+
+    planner.plan(
+        "Hello",
+        model="conversation-model",
+        provider="conversation-provider",
+    )
+
+    assert gateway.calls[0]["model"] == "conversation-model"
+    assert gateway.calls[0]["provider"] == "conversation-provider"

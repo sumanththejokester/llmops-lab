@@ -4,7 +4,7 @@
 
 The project is intentionally modular: model access, routing, chat, RAG, evaluation, agents, red teaming, regression testing, and experiment tracking are implemented as separate components that can be composed together.
 
-> **Current implementation:** local LLM inference through Ollama, with Qwen3 4B and Llama 3.2 3B available in the model-routing layer. RAG uses local Sentence Transformers models for embeddings and reranking.
+> **Current implementation:** local LLM inference through Ollama plus mocked/tested Groq and OpenRouter adapters behind the same gateway. Qwen3 4B and Llama 3.2 3B are local routes; hosted routes are key-aware and free-policy constrained. RAG uses separate local Sentence Transformers models for embeddings and reranking.
 
 ---
 
@@ -32,6 +32,90 @@ The project is intentionally modular: model access, routing, chat, RAG, evaluati
 | **Observability** | Run logging, traces, spans, events, latency and token metadata |
 | **Experiment Tracking** | Local tracking and MLflow integration |
 | **Dashboard** | Streamlit operational/user-facing interface |
+
+## Provider status
+
+- **Ollama:** default local provider; no API key required.
+- **Groq:** free-plan model IDs are allowlisted, but account entitlement and quotas must be verified before live use.
+- **OpenRouter:** `openrouter/free` is allowlisted, but key status and account quota must be verified before live use.
+
+Hosted routes remain disabled unless the corresponding API key and explicit
+verification flag are configured: `GROQ_FREE_ELIGIBILITY_VERIFIED=true` or
+`OPENROUTER_FREE_ELIGIBILITY_VERIFIED=true`. These flags are an operator
+attestation, not automatic account verification.
+
+All generation calls pass through `ModelGateway`. Hosted adapters reject unsupported options, never silently select paid models, and are covered by mocked tests. No live hosted request is made by the test suite.
+
+## Run and test
+
+From the repository root in PowerShell:
+
+```powershell
+$env:PYTHONPATH = (Get-Location).Path
+.\.venv\Scripts\python.exe -m streamlit run app/dashboard/main.py
+```
+
+Focused tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_groq_provider.py tests/test_openrouter_provider.py tests/test_gateway.py -q
+```
+
+Deterministic suite:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q -m "not integration"
+
+Optional hosted smoke tests (never run by the deterministic suite):
+
+~~~powershell
+ # OpenRouter: verify account entitlement first, then use the catalog route.
+$env:LLMOPS_LIVE_PROVIDER_TEST = "true"
+$env:LLMOPS_SMOKE_PROVIDER = "openrouter"
+$env:LLMOPS_SMOKE_MODEL = "openrouter/free"
+$env:OPENROUTER_FREE_ELIGIBILITY_VERIFIED = "true"
+.\.venv\Scripts\python.exe scripts/provider_smoke.py
+~~~
+
+~~~powershell
+# Groq: use this only with a currently allowed, verified free model.
+$env:LLMOPS_LIVE_PROVIDER_TEST = "true"
+$env:LLMOPS_SMOKE_PROVIDER = "groq"
+$env:LLMOPS_SMOKE_MODEL = "openai/gpt-oss-20b"
+$env:GROQ_FREE_ELIGIBILITY_VERIFIED = "true"
+.\.venv\Scripts\python.exe scripts/provider_smoke.py
+~~~
+
+The smoke test refuses to run without an API key, explicit authorization, the
+provider free-eligibility flag, and a catalog-enabled model. Verify account
+entitlement and quota manually first. No paid request, billing change, or
+automatic fallback is performed. If entitlement is unknown, leave the test
+unrun.
+```
+
+## API server
+
+The API is a modular-monolith transport layer over the existing services. It
+uses the same ModelGateway as Streamlit and does not require hosted credentials
+or successful Ollama inference to start.
+
+~~~powershell
+$env:PYTHONPATH = (Get-Location).Path
+./.venv/Scripts/python.exe -m uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+~~~
+
+OpenAPI and Swagger UI are available at http://127.0.0.1:8000/docs.
+
+~~~powershell
+curl.exe http://127.0.0.1:8000/health/live
+curl.exe http://127.0.0.1:8000/api/v1/models
+curl.exe -X POST http://127.0.0.1:8000/api/v1/routing/decisions -H 'Content-Type: application/json' -d '{"prompt":"Choose a local chat model"}'
+~~~
+
+The API is local-first and process-local. Conversations, rate-limit state and
+jobs are not shared between multiple Uvicorn workers, and jobs do not survive
+process restart. Do not expose it publicly without adding authentication,
+durable job storage, shared quotas and deployment controls.
 
 ---
 
@@ -1645,3 +1729,23 @@ Experiment Tracking
 ```
 
 The next major implementation layer is **RAG evaluation**, where retrieval quality and generated-answer quality will be measured systematically rather than judged only through manual examples.
+
+## FastAPI local API
+
+Start the API on loopback from the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+```
+
+Swagger is available at `http://127.0.0.1:8000/docs`. Current API groups under
+`/api/v1` include health/readiness, models, routing, Chat, RAG Chat, agents,
+deterministic evaluations, bounded jobs/SSE events, datasets, and
+run/trace/metrics inspection. Jobs and SSE events are process-local and lost
+on restart.
+
+Set `LLMOPS_EXECUTION_MODE=api` and optionally `LLMOPS_API_BASE_URL` to use the
+API-backed Chat adapter. It fails visibly when the API is unavailable and does
+not fall back to embedded inference. Use `LLMOPS_EXECUTION_MODE=embedded` for
+the existing local-service mode. Native provider streaming is available only
+through the API streaming endpoints.

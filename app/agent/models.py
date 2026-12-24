@@ -77,6 +77,10 @@ class AgentResult:
     input_text: str
     output: str | None
     success: bool
+    model: str | None = None
+    provider: str | None = None
+    run_id: str | None = None
+    trace_id: str | None = None
     steps: list[AgentStep] = field(
         default_factory=list
     )

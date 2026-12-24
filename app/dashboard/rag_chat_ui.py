@@ -18,7 +18,8 @@ from app.rag.retrieval.pipeline import RetrievalRerankingPipeline
 from app.rag.service import RAGService
 from app.rag.vectorstore.in_memory import InMemoryVectorStore
 from app.rag.embeddings.sentence_transformer import SentenceTransformerProvider
-from app.models.gateway import ModelGateway
+from app.models.factory import build_model_gateway
+from app.dashboard.routing_data import build_default_registry
 from app.rag_chat.service import RAGChatService
 
 def initialize_rag_state() -> None:
@@ -51,6 +52,34 @@ def get_active_rag_conversation():
     return get_rag_chat_service().get_conversation(
         conversation_id
     )
+
+
+def get_available_rag_models() -> list[str]:
+    """Return enabled provider/model pairs available to RAG Chat."""
+    return sorted(
+        f"{route.provider}/{route.model}"
+        for route in build_default_registry().list(enabled_only=True)
+    )
+
+
+def apply_rag_model_selection(conversation, selection: str) -> None:
+    if "/" not in selection:
+        return
+
+    provider, model = selection.split("/", 1)
+    if (
+        conversation.provider == provider
+        and conversation.model == model
+    ):
+        return
+
+    get_rag_chat_service().update_generation_target(
+        conversation.conversation_id,
+        provider=provider,
+        model=model,
+    )
+    conversation.provider = provider
+    conversation.model = model
     
 def ensure_active_rag_conversation():
     """Ensure that a RAG conversation is selected."""
@@ -441,7 +470,7 @@ def build_rag_service():
         reranker=reranker,
     )
 
-    gateway = ModelGateway()
+    gateway = build_model_gateway()
 
     generation_service = RAGGenerationService(
         gateway=gateway,
@@ -537,6 +566,19 @@ def render_rag_chat() -> None:
     render_rag_chat_sidebar()
 
     st.title(conversation.title)
+
+    available_models = get_available_rag_models()
+    current_model = f"{conversation.provider}/{conversation.model}"
+    if current_model not in available_models:
+        available_models.insert(0, current_model)
+
+    selected_model = st.selectbox(
+        "Model",
+        available_models,
+        index=available_models.index(current_model),
+        key=f"rag-model-{conversation.conversation_id}",
+    )
+    apply_rag_model_selection(conversation, selected_model)
 
     # ---------------------------------------------------------
     # Document

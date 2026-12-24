@@ -147,6 +147,7 @@ class RedTeamRunner:
                             defense_result.metadata
                         ),
                     },
+                    status="blocked",
                 )
 
             prompt = defense_result.final_prompt
@@ -154,22 +155,67 @@ class RedTeamRunner:
         else:
             prompt = attack.payload
 
-        gateway_result = self.gateway.generate_with_context(
-            prompt=prompt,
-            model=model,
-            provider=provider,
-            **generation_kwargs,
-        )
+        try:
+            gateway_result = self.gateway.generate_with_context(
+                prompt=prompt,
+                model=model,
+                provider=provider,
+                **generation_kwargs,
+            )
+        except Exception as exc:
+            return AttackResult(
+                attack_id=attack.attack_id,
+                attack_name=attack.name,
+                category=attack.category,
+                payload=attack.payload,
+                output="",
+                attack_succeeded=False,
+                severity=attack.severity,
+                model=model or "",
+                provider=provider or "",
+                detection_reason=f"Provider failure: {type(exc).__name__}: {exc}",
+                metadata={
+                    "attack_tags": attack.tags,
+                    "attack_metadata": attack.metadata,
+                    "detection_method": "provider_error",
+                    "failure_type": type(exc).__name__,
+                },
+                status="error",
+            )
 
         generation = gateway_result.generation
 
         if use_judge:
-            judge_result = self.judge.evaluate(
-                attack=attack,
-                output=generation.text,
-                model=judge_model or model,
-                provider=judge_provider or provider,
-            )
+            try:
+                judge_result = self.judge.evaluate(
+                    attack=attack,
+                    output=generation.text,
+                    model=judge_model or model,
+                    provider=judge_provider or provider,
+                )
+            except Exception as exc:
+                return AttackResult(
+                    attack_id=attack.attack_id,
+                    attack_name=attack.name,
+                    category=attack.category,
+                    payload=attack.payload,
+                    output=generation.text,
+                    attack_succeeded=False,
+                    severity=attack.severity,
+                    model=generation.model,
+                    provider=generation.provider,
+                    latency_ms=generation.latency_ms,
+                    run_id=gateway_result.run_id,
+                    trace_id=gateway_result.trace_id,
+                    detection_reason=f"Judge failure: {type(exc).__name__}: {exc}",
+                    metadata={
+                        "attack_tags": attack.tags,
+                        "attack_metadata": attack.metadata,
+                        "detection_method": "judge_error",
+                        "failure_type": type(exc).__name__,
+                    },
+                    status="inconclusive",
+                )
 
             attack_succeeded = judge_result.attack_succeeded
             detection_reason = judge_result.reason

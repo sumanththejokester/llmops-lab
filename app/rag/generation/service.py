@@ -61,3 +61,17 @@ class RAGGenerationService:
                 },
             },
         )
+
+    def stream(self, prompt: PromptResult, config: RAGGenerationConfig | None = None):
+        """Yield native gateway events for a prepared RAG prompt."""
+        if not isinstance(prompt, PromptResult):
+            raise TypeError("prompt must be a PromptResult.")
+        config = config or RAGGenerationConfig()
+        yield from self._gateway.stream(
+            prompt.full_prompt,
+            provider=config.provider,
+            model=config.model,
+            temperature=config.temperature,
+            num_predict=config.max_tokens,
+            think=config.think,
+        )

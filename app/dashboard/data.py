@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from app.core.config import settings
 
-DEFAULT_RUN_LOG = Path("data/runs/runs.jsonl")
+DEFAULT_RUN_LOG = Path(settings.run_log_path)
 
 
 def load_runs(path: str | Path = DEFAULT_RUN_LOG) -> list[dict[str, Any]]:

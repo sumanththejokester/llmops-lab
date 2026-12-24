@@ -27,11 +27,27 @@ class AgentResponseParser:
         # The agent protocol only needs the action that follows it.
         if "</think>" in text:
             text = text.split("</think>", 1)[1].strip()
+            
+        lines = text.splitlines()
+        markers = []
+        for index, line in enumerate(lines):
+            candidate = line.strip()
+            if candidate == self.TOOL_PREFIX or candidate.startswith(self.TOOL_PREFIX + " "):
+                markers.append((index, self.TOOL_PREFIX))
+            elif candidate == self.FINAL_PREFIX or candidate.startswith(self.FINAL_PREFIX + " "):
+                markers.append((index, self.FINAL_PREFIX))
 
-        if text.startswith(self.TOOL_PREFIX):
+        if len(markers) != 1:
+            raise ValueError(
+                "Response must start with TOOL_CALL or FINAL and contain exactly one protocol action."
+            )
+
+        marker_index, marker = markers[0]
+        text = "\n".join(lines[marker_index:]).strip()
+        if marker == self.TOOL_PREFIX:
             return self._parse_tool_call(text)
 
-        if text.startswith(self.FINAL_PREFIX):
+        if marker == self.FINAL_PREFIX:
             answer = text[len(self.FINAL_PREFIX):].strip()
 
             if not answer:
@@ -70,6 +86,13 @@ class AgentResponseParser:
         tool_name = data.get("tool_name")
         arguments = data.get("arguments", {})
         call_id = data.get("call_id")
+
+        unexpected = set(data) - {"tool_name", "arguments", "call_id"}
+        if unexpected:
+            raise ValueError(
+                "TOOL_CALL contains unexpected fields: "
+                + ", ".join(sorted(unexpected))
+            )
 
         if not isinstance(tool_name, str):
             raise ValueError(

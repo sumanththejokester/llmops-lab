@@ -11,6 +11,13 @@ class CalculatorTool(BaseTool):
         "Evaluate basic mathematical expressions using numbers, "
         "arithmetic operators, and parentheses."
     )
+    argument_schema = {
+        "expression": {
+            "type": "string",
+            "description": "Mathematical expression to evaluate.",
+            "required": True,
+        }
+    }
 
     _operators = {
         ast.Add: operator.add,
@@ -22,6 +29,8 @@ class CalculatorTool(BaseTool):
         ast.USub: operator.neg,
         ast.UAdd: operator.pos,
     }
+    _max_expression_length = 512
+    _max_power = 1_000_000
 
     def run(self, arguments: dict[str, Any]) -> Any:
         expression = arguments.get("expression")
@@ -33,6 +42,9 @@ class CalculatorTool(BaseTool):
 
         if not expression:
             raise ValueError("expression must not be empty.")
+
+        if len(expression) > self._max_expression_length:
+            raise ValueError("expression exceeds the maximum length.")
 
         tree = ast.parse(expression, mode="eval")
 
@@ -57,6 +69,11 @@ class CalculatorTool(BaseTool):
 
             left = self._evaluate(node.left)
             right = self._evaluate(node.right)
+
+            if isinstance(node.op, ast.Pow) and (
+                abs(left) > self._max_power or abs(right) > 100
+            ):
+                raise ValueError("Exponent is too large.")
 
             return operator_fn(left, right)
 

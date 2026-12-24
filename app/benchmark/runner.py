@@ -8,6 +8,8 @@ from app.core.ids import generate_benchmark_id
 from app.datasets.dataset import Dataset
 from app.evaluation.pipeline import EvaluationPipeline
 from app.tracking.base import ExperimentTracker
+import hashlib
+import json
 
 
 class BenchmarkRunner:
@@ -68,6 +70,14 @@ class BenchmarkRunner:
 
         results: list[BenchmarkCaseResult] = []
 
+        dataset_hash = hashlib.sha256(
+            json.dumps(
+                [example.__dict__ for example in dataset.examples],
+                sort_keys=True,
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()
+
         try:
             for benchmark_model in models:
                 for index, example in enumerate(dataset.examples):
@@ -76,16 +86,36 @@ class BenchmarkRunner:
                         or f"case-{index + 1}"
                     )
 
-                    pipeline_result = self.pipeline.run(
-                        input_text=example.input,
-                        expected_output=example.expected_output,
-                        model=benchmark_model.model,
-                        provider=benchmark_model.provider,
-                        dataset_id=dataset.name,
-                        dataset_version=dataset.version,
-                        threshold=threshold,
-                        **benchmark_model.generation_kwargs,
-                    )
+                    try:
+                        pipeline_result = self.pipeline.run(
+                            input_text=example.input,
+                            expected_output=example.expected_output,
+                            model=benchmark_model.model,
+                            provider=benchmark_model.provider,
+                            dataset_id=dataset.name,
+                            dataset_version=dataset.version,
+                            threshold=threshold,
+                            **benchmark_model.generation_kwargs,
+                        )
+                    except Exception as exc:
+                        results.append(
+                            BenchmarkCaseResult(
+                                case_id=case_id,
+                                model=benchmark_model.model,
+                                provider=benchmark_model.provider,
+                                output="",
+                                evaluation_score=0.0,
+                                passed=False,
+                                status="error",
+                                error=f"{type(exc).__name__}: {exc}",
+                                metadata={
+                                    "dataset_id": dataset.name,
+                                    "dataset_version": dataset.version,
+                                    "failure_type": type(exc).__name__,
+                                },
+                            )
+                        )
+                        continue
 
                     generation = pipeline_result.generation
                     evaluation = pipeline_result.evaluation
@@ -110,6 +140,7 @@ class BenchmarkRunner:
                                 "dataset_id": dataset.name,
                                 "dataset_version": dataset.version,
                             },
+                            status="completed",
                         )
                     )
 
@@ -119,6 +150,7 @@ class BenchmarkRunner:
                 metadata={
                     "dataset_id": dataset.name,
                     "dataset_version": dataset.version,
+                    "dataset_hash": dataset_hash,
                     "model_count": len(models),
                     "case_count": dataset.size,
                     "threshold": threshold,

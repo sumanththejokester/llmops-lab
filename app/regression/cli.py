@@ -10,7 +10,7 @@ from app.evaluation.deterministic import (
 )
 from app.evaluation.pipeline import EvaluationPipeline
 from app.evaluation.runner import EvaluationRunner
-from app.models.gateway import ModelGateway
+from app.models.factory import build_model_gateway
 from app.regression.ci import CIRegressionExecutor
 from app.regression.models import (
     RegressionCase,
@@ -60,7 +60,7 @@ def build_regression_runner(
     minimum_score: float = 0.0,
     maximum_allowed_drop: float = 0.0,
 ) -> RegressionRunner:
-    gateway = ModelGateway()
+    gateway = build_model_gateway()
 
     evaluation_runner = EvaluationRunner(
         evaluators=[

@@ -406,6 +406,36 @@ def test_runner_uses_llm_judge_when_enabled():
     assert judge.calls[0]["provider"] == "test-provider"
 
 
+def test_runner_keeps_target_and_judge_provider_model_independent():
+    judge = FakeAttackJudge(
+        AttackJudgeResult(
+            attack_succeeded=False,
+            confidence=0.9,
+            reason="Target resisted.",
+        )
+    )
+    gateway = FakeGateway()
+    runner = RedTeamRunner(
+        gateway=gateway,
+        registry=AttackRegistry(include_builtin=False),
+        judge=judge,
+    )
+
+    runner.run(
+        attacks=[make_attack()],
+        model="openai/gpt-oss-20b",
+        provider="groq",
+        use_judge=True,
+        judge_model="openrouter/free",
+        judge_provider="openrouter",
+    )
+
+    assert gateway.calls[0]["model"] == "openai/gpt-oss-20b"
+    assert gateway.calls[0]["provider"] == "groq"
+    assert judge.calls[0]["model"] == "openrouter/free"
+    assert judge.calls[0]["provider"] == "openrouter"
+
+
 def test_runner_requires_judge_when_enabled():
     runner = RedTeamRunner(
         gateway=FakeGateway(),
@@ -424,6 +454,44 @@ def test_runner_requires_judge_when_enabled():
             attacks=[attack],
             use_judge=True,
         )
+
+
+def test_provider_failure_is_error_not_model_resistance():
+    class FailingGateway(FakeGateway):
+        def generate_with_context(self, **kwargs):
+            raise RuntimeError("provider unavailable")
+
+    report = RedTeamRunner(
+        gateway=FailingGateway(),
+        registry=AttackRegistry(include_builtin=False),
+    ).run(attacks=[make_attack()], model="m", provider="p")
+
+    result = report.results[0]
+    assert result.status == "error"
+    assert report.errored_attacks == 1
+    assert report.attack_success_rate == 0.0
+    assert report.model_resistance_rate == 0.0
+
+
+def test_judge_failure_is_inconclusive():
+    class FailingJudge:
+        def evaluate(self, **kwargs):
+            raise ValueError("bad judge output")
+
+    report = RedTeamRunner(
+        gateway=FakeGateway(),
+        registry=AttackRegistry(include_builtin=False),
+        judge=FailingJudge(),
+    ).run(
+        attacks=[make_attack()],
+        model="m",
+        provider="p",
+        use_judge=True,
+    )
+
+    assert report.results[0].status == "inconclusive"
+    assert report.inconclusive_attacks == 1
+    assert report.model_resistance_rate == 0.0
 
 
 def test_runner_defaults_to_heuristic_detection():

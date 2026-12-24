@@ -1,0 +1,91 @@
+# ROADMAP.md — LLMOps Lab
+
+Status legend: [x] implemented/reported verified at a historical checkpoint; [ ] pending or incomplete. See STATE for exact evidence. Priorities are a proposed sequencing, not committed dates. Owner's constraints: local-first, free API models only, all features provider-neutral, incremental implementation.
+
+## Completed foundation
+- [x] Provider ABC, Ollama adapter, common generation result, gateway, run logging and traces.
+- [x] Dataset management, deterministic/semantic evaluation, judge and calibration.
+- [x] Prompt experiments, model benchmark, baseline regression and quality gates.
+- [x] Static/adaptive red team, defense pipeline, judge, multi-model reporting.
+- [x] Model registry, preferred/constraint routing and routing dashboard.
+- [x] Agent planner/parser/runtime, tool registry, calculator/Python/filesystem/browser abstraction, trajectory evaluation.
+- [x] Streamlit operations console and normal Chat, RAG Chat.
+- [x] RAG loading/chunking/embeddings, dense/BM25/RRF, reranking, context, citations and generation.
+- [x] RAG retrieval/generation evaluation, unified evaluation, multi-model benchmark and tracking.
+- [x] OpenRouter adapter (mocked tests), provider rate limiter, gateway factory migration, configurable RAG benchmark judge.
+
+## P0 — Active provider expansion
+- [ ] Verify Groq free developer entitlement, current models, quotas and no paid fallback; distinguish list pricing from free quota. Verify OpenRouter free catalog and key status too. No live paid calls.
+- [x] Add Groq config and mocked adapter tests; use common result and explicit error handling; register in gateway. Avoid unnecessary SDK dependency. Free-only model allowlist is enforced.
+- [x] Config sub-step complete: `Settings` reads `GROQ_API_KEY` and uses `https://api.groq.com/openai/v1`; no quota values were invented. Adapter and registration are implemented.
+- [x] Configuration consumers use environment-backed `Settings` for provider/model defaults, hosted endpoints, Ollama host, rate limits, and run-log path.
+- [x] Normalize common generation parameters and responses across providers: legacy token aliases, supported-option rejection, typed configuration/HTTP failures, usage/finish/actual-model metadata, and focused mocked tests. Provider-specific reasoning controls remain explicit rather than silently translated.
+- [x] Implement a catalog-backed, free-policy-aware, enabled/key-aware model selection mechanism. Unknown hosted account eligibility and benchmark quality/latency remain explicit metadata states.
+- [x] Share OpenRouter limiter state across gateway instances in one process, ensure thread safety and bounded wait, and handle typed 429/retry-after/transient failures with bounded retries. Distributed quota storage remains future work.
+- [x] Verify the gateway path and independent provider/model role propagation across the implemented service matrix; mocked mixed-role coverage and catalog-backed selection pass. Full runtime coverage and hosted smoke tests remain pending.
+- [x] Add benchmark dataset hashes, explicit failed cases and compatible provider/model performance profiles for routing. Live benchmark evidence is still absent; static demo metadata remains clearly labeled.
+
+Exit criteria: adapters pass focused tests; no provider-specific leakage; free-only policy verified; all relevant features accept configured model pairs; real calls only with explicit free entitlement; full regression suite recorded.
+
+## P0 — Agent correctness and safety (before enabling arbitrary remote tool use)
+- [x] Fix parser false FINAL/TOOL_CALL detection with exact line-delimited protocol selection, strict JSON field validation, and regression tests for reasoning-only/conflicting output.
+- [x] Fix ChatService failure handling for None output; preserve actual error and no false success. Agent run/trace correlation remains pending.
+- [x] Audit and test max steps/calls, timeout reporting, tools_enabled, output caps, and final-after-last-tool behavior. Underlying timed-out threads are explicitly documented as not forcibly terminated.
+- [x] Verify calculator and filesystem guards; Python execution is disabled by default and requires explicit trusted-local opt-in. It is not a secure sandbox.
+- [ ] Add native structured tool calling where supported, strict text fallback elsewhere; validate arguments and tool permissions. Add sandboxed execution with resource/network/filesystem limits and approval for writes.
+- [ ] Wire real browser search provider only when selected, with permissions and free-cost controls; test injection in retrieved tool content.
+
+Exit criteria: no false successful parsing, explicit failure paths, bounded execution, trajectory correlation, tool-specific integration evidence.
+
+## P1 — Evaluation and retrieval maturity
+- [ ] Expand representative datasets (answerable/unanswerable, exact identifiers, paraphrases, long docs, conflicting sources, multi-turn queries); version and hash them.
+- [ ] Run ablations: fixed vs recursive vs semantic; dense vs BM25 vs hybrid; with/without reranking; top-k and context budget. Compare recall/precision/RR, faithfulness, correctness, latency.
+- [ ] Calibrate judges on independent human-labeled cases; report agreement/error, model/version, prompt, uncertainty and bias. Include benign red-team false-positive cases.
+- [ ] Add persistent vector store behind existing interface; evaluate ANN recall/latency, metadata filters and incremental indexing. Cache embeddings/index by document/model/version. Use actual tokenizers when available.
+- [ ] Improve security testing with explicit attack objectives, semantic success criteria, defense-on/off comparable runs and separate error counts; add RAG/agent injection tests in controlled fixtures.
+
+## P1 — Operational readiness and UI
+- [x] Verify Routing and Red Team pages through Streamlit health and browser checks; remaining pages and visual regression are still manual follow-up.
+- [x] RAG Chat exposes and persists the same key-aware provider/model route selection as Chat; mixed-role propagation is covered by mocked matrix tests.
+- [ ] Add benchmark/experiment UI views if needed; show model/provider, dataset version, target/judge, metrics, latency and failure counts. Avoid misleading aggregate rates.
+- [ ] Correlate end-to-end request, retrieval, reranking, generation, agent tools and evaluation spans; add redaction/retention and error categorization.
+- [ ] Clean dependencies (stdlib entries, optional packages, PDF/DOCX requirements), pin compatible environment, document setup and integration markers. Add reproducible Docker setup and CI unit/regression gates; real inference jobs opt-in.
+- [x] Run final deterministic suite; 1063 passed, 6 deselected in 102.99s. The real RAG/Ollama test is explicitly marked integration and remains GPU-runtime-blocked by CUDA initialization; CPU-only Ollama execution was separately demonstrated.
+
+## P2 — Portfolio and production evolution
+- [ ] Update README with architecture, reproducible setup, demo screenshots, verified metrics, limitations and example workloads.
+- [ ] Prepare Director-level demo: model routing, RAG hybrid evidence, evaluation/benchmark comparison, agent trajectory, defense-on/off red team, trace inspector. Use LEARNING for technical questions.
+- [ ] Consider authenticated API and multi-user frontend only after core reliability; shared quota store, durable queue, persistent DB, centralized telemetry, secret manager, tenant isolation and SLOs are production extensions, not prerequisites for local demo.
+
+## Milestone reporting
+At each checkpoint: goal, changed paths, test command/result, actual metrics, limitations, commit (if authorized), next single action. Update STATE and check items only when evidence exists. No artificial deadlines or scope expansion without owner agreement.
+
+## Phase 2 closure status
+- [x] Deterministic provider, safety, routing, red-team, tracking, dashboard-data and mixed-role validation completed.
+- [x] Local Ollama service/CPU diagnostic separated from the unresolved GPU runtime failure.
+- [ ] Hosted Groq/OpenRouter smoke tests require manual account entitlement and explicit authorization; no live request was made.
+- [ ] Phase 3 Production API Architecture is the next phase and must be separately authorized; no Phase 3 infrastructure is included in this checkpoint.
+
+## Phase 3 implementation checkpoint
+- [x] FastAPI application factory, lifespan, versioned routes, OpenAPI, dependency container, correlation middleware and standardized error responses.
+- [x] Health/readiness, catalog, routing, Chat, RAG conversation/document lifecycle, agent, deterministic evaluation, jobs and observability endpoints.
+- [x] Process-local bounded jobs with truthful cancellation semantics and shutdown cleanup.
+- [x] API security baseline: loopback startup documentation, request validation, upload bounds, hosted policy preservation and unsafe-agent-tool restrictions.
+- [ ] Durable jobs, authentication, distributed quotas, multi-worker state, persistent API metadata and unrestricted public deployment remain future production work.
+- [x] Final deterministic validation after API work: 1071 passed, 6 deselected in 110.60s; no hosted calls.
+
+## Phase 3B implementation checkpoint
+- [x] Dataset API with safe identifiers, create/list/get/latest/version, metadata, case counts, hashes and duplicate-version conflicts.
+- [x] Job transition guards, bounded lifecycle events, correlation IDs, queue saturation mapping, truthful cancellation and SSE progress endpoint.
+- [x] Process-local evaluation-job idempotency with equivalent duplicate reuse and conflicting-payload 409.
+- [x] RAG conversation deletion and document metadata listing.
+- [ ] Benchmark, experiment, regression and red-team submission APIs remain to be exposed.
+- [ ] Native provider token streaming and API-backed Streamlit mode remain incomplete because the current gateway/provider contract is synchronous and the dashboard has no API client abstraction.
+
+## Final Phase 3 implementation checkpoint
+- [x] Standard benchmark, prompt experiment, regression, static red-team and adaptive red-team job APIs reuse existing runners.
+- [x] RAG benchmark and RAG unified evaluation job routes accept explicit cases/chunks and independent judge/model roles.
+- [x] Semantic/judge evaluation selection, judge calibration jobs and agent run/trajectory/evaluation retrieval are exposed.
+- [x] Provider-neutral stream events, native Ollama/OpenAI-compatible adapter streaming, gateway inference semaphore, Chat streaming and RAG retrieval-before-generation streaming are implemented.
+- [x] Explicit API-backed Chat execution mode uses `LLMOPS_EXECUTION_MODE=api` and `LLMOPS_API_BASE_URL`; no silent embedded fallback.
+- [ ] API-backed RAG UI, full benchmark/experiment UI views and durable/distributed infrastructure remain deferred.

@@ -168,6 +168,7 @@ class RAGService:
         document: Document,
         query: str,
         conversation_history: list[dict[str, str]] | None = None,
+        generation_config: RAGGenerationConfig | None = None,
     ):
         """Run the complete RAG pipeline for a document question."""
 
@@ -198,7 +199,7 @@ class RAGService:
         # 4. Generate answer
         generation_result = self.generation_service.generate(
             prompt_result,
-            config=self.config.generation,
+            config=generation_config or self.config.generation,
         )
 
         # 5. Attach citations to the generation result

@@ -3,6 +3,10 @@ from pathlib import Path
 from app.datasets.dataset import Dataset
 from app.datasets.serialization import dataset_hash
 from app.datasets.storage import DatasetStorage
+import re
+
+_SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_SAFE_VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$")
 
 
 class DatasetRegistry:
@@ -48,6 +52,8 @@ class DatasetRegistry:
         name: str,
     ) -> list[str]:
 
+        if not _SAFE_NAME.fullmatch(name):
+            raise ValueError("Invalid dataset name.")
         prefix = f"{name}_v"
         versions: list[str] = []
 
@@ -62,6 +68,14 @@ class DatasetRegistry:
             versions.append(version)
 
         return sorted(versions)
+
+    def list_names(self) -> list[str]:
+        names = set()
+        for path in self.storage.base_path.glob("*_v*.json"):
+            stem, separator, _ = path.stem.rpartition("_v")
+            if separator and stem:
+                names.add(stem)
+        return sorted(names)
 
     def latest(
         self,

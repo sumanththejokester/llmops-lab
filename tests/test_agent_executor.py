@@ -1,4 +1,5 @@
 import pytest
+import time
 
 from app.agent.base_tool import BaseTool
 from app.agent.executor import AgentExecutor
@@ -161,3 +162,36 @@ def test_executor_custom_output_limit_must_be_positive():
             ToolRegistry(),
             max_output_chars=0,
         )
+
+
+def test_executor_rejects_tools_when_disabled():
+    registry = ToolRegistry()
+    registry.register(EchoTool())
+    executor = AgentExecutor(registry, tools_enabled=False)
+
+    result = executor.execute(
+        ToolCall(tool_name="echo", arguments={"value": "x"})
+    )
+
+    assert result.success is False
+    assert "disabled" in result.error.lower()
+
+
+def test_executor_returns_bounded_timeout():
+    class SlowTool(BaseTool):
+        name = "slow"
+        description = "Sleeps."
+
+        def run(self, arguments):
+            time.sleep(0.2)
+            return "done"
+
+    registry = ToolRegistry()
+    registry.register(SlowTool())
+    executor = AgentExecutor(registry, timeout_seconds=0.01)
+
+    result = executor.execute(ToolCall(tool_name="slow"))
+
+    assert result.success is False
+    assert "timed out" in result.error.lower()
+    assert "may still be running" in result.error.lower()

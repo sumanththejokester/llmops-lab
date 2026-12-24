@@ -15,7 +15,14 @@ from app.models.router import (
     RoutingRequest,
 )
 from app.models.router_service import ModelRouter
-
+from app.models.openrouter_provider import OpenRouterProvider
+from app.models.groq_provider import GroqProvider
+from app.core.rate_limiter import RateLimiter
+from app.models.errors import RateLimitError, ProviderNetworkError, ProviderTimeoutError
+from app.models.streaming import GenerationStreamEvent
+import random
+import time
+from threading import BoundedSemaphore
 
 @dataclass
 class GatewayResult:
@@ -37,10 +44,15 @@ class ModelGateway:
         self,
         run_logger: RunLogger | None = None,
         router: ModelRouter | None = None,
+        rate_limiters: dict[str, list[RateLimiter]] | None = None,
     ):
         self.providers = {
-            "ollama": OllamaProvider()
+            "ollama": OllamaProvider(),
+            "openrouter": OpenRouterProvider(),
+            "groq": GroqProvider(),
         }
+        
+        self.rate_limiters = rate_limiters or {}
 
         self.run_logger = (
             run_logger
@@ -49,6 +61,18 @@ class ModelGateway:
         )
 
         self.router = router
+        self._inference_slots = BoundedSemaphore(max(1, settings.inference_max_concurrency))
+
+    def _generate_provider(self, provider, prompt, model, **kwargs):
+        with self._inference_slots:
+            return self.providers[provider].generate(prompt=prompt, model=model, **kwargs)
+
+    def _stream_provider(self, provider, prompt, model, **kwargs):
+        self._inference_slots.acquire()
+        try:
+            yield from self.providers[provider].stream(prompt=prompt, model=model, **kwargs)
+        finally:
+            self._inference_slots.release()
 
     def generate(
         self,
@@ -82,6 +106,22 @@ class ModelGateway:
             provider=provider,
             **kwargs,
         )
+
+    def stream(
+        self,
+        prompt: str,
+        model: str | None = None,
+        provider: str | None = None,
+        **kwargs: Any,
+    ):
+        """Stream native provider events through the same gateway policy boundary."""
+        provider = provider or settings.default_provider
+        model = model or settings.default_model
+        if provider not in self.providers:
+            raise ValueError(f"Unsupported provider: {provider}")
+        for limiter in self.rate_limiters.get(provider, []):
+            limiter.acquire(settings.rate_limit_max_wait_seconds)
+        yield from self._stream_provider(provider, prompt, model, **kwargs)
 
     def generate_routed(
         self,
@@ -123,6 +163,8 @@ class ModelGateway:
         provider: str,
         **kwargs: Any,
     ) -> GatewayResult:
+        parent_run_id = kwargs.pop("_parent_run_id", None)
+        parent_trace_id = kwargs.pop("_parent_trace_id", None)
         run_id = generate_run_id()
         started_at = datetime.now(timezone.utc)
 
@@ -135,6 +177,8 @@ class ModelGateway:
             metadata={
                 "provider": provider,
                 "model": model,
+                "parent_run_id": parent_run_id,
+                "parent_trace_id": parent_trace_id,
                 "prompt_length": len(prompt),
             },
         )
@@ -144,6 +188,8 @@ class ModelGateway:
             metadata={
                 "provider": provider,
                 "model": model,
+                "parent_run_id": parent_run_id,
+                "parent_trace_id": parent_trace_id,
             },
         )
 
@@ -152,14 +198,37 @@ class ModelGateway:
                 raise ValueError(
                     f"Unsupported provider: {provider}"
                 )
+                
+            for limiter in self.rate_limiters.get(provider, []):
+                try:
+                    limiter.acquire(settings.rate_limit_max_wait_seconds)
+                except TypeError:
+                    # Preserve compatibility with injected test/custom limiters
+                    # that implement the original zero-argument protocol.
+                    limiter.acquire()
 
-            generation = self.providers[
-                provider
-            ].generate(
-                prompt=prompt,
-                model=model,
-                **kwargs,
-            )
+            attempt = 0
+            while True:
+                try:
+                    generation = self._generate_provider(provider, prompt, model, **kwargs)
+                    break
+                except (RateLimitError, ProviderNetworkError, ProviderTimeoutError) as exc:
+                    if attempt >= settings.provider_max_retries:
+                        raise
+                    retry_after = getattr(exc, "retry_after_seconds", None)
+                    delay = retry_after if retry_after is not None else min(2 ** attempt, 4) + random.random() * 0.25
+                    trace.add_event(
+                        name="model.retry",
+                        metadata={
+                            "provider": provider,
+                            "model": model,
+                            "attempt": attempt + 1,
+                            "delay_seconds": delay,
+                            "error_type": type(exc).__name__,
+                        },
+                    )
+                    time.sleep(delay)
+                    attempt += 1
 
             model_span.metadata.update(
                 {
@@ -167,6 +236,7 @@ class ModelGateway:
                     "prompt_tokens": generation.prompt_tokens,
                     "completion_tokens": generation.completion_tokens,
                     "tokens_per_second": generation.tokens_per_second,
+                    "retry_count": attempt,
                 }
             )
 
@@ -182,6 +252,7 @@ class ModelGateway:
                     "prompt_tokens": generation.prompt_tokens,
                     "completion_tokens": generation.completion_tokens,
                     "latency_ms": generation.latency_ms,
+                    "retry_count": attempt,
                 },
             )
 
@@ -197,6 +268,7 @@ class ModelGateway:
                 metadata={
                     "provider": provider,
                     "model": model,
+                    "retry_count": attempt if "attempt" in locals() else 0,
                     "error": str(exc),
                 },
             )
@@ -240,6 +312,9 @@ class ModelGateway:
                 "trace": trace.to_dict(),
                 "provider": provider,
                 "model": model,
+                "parent_run_id": parent_run_id,
+                "parent_trace_id": parent_trace_id,
+                "retry_count": attempt,
             },
         )
 
