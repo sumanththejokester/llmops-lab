@@ -103,10 +103,10 @@ remain `IN_PROGRESS` unless the row above explicitly says otherwise:
   tests pass; isolated Qdrant and Redis invalidation checks pass. Concurrent
   replacement/index-generation verification and atomic cross-store publication
   remain open.
-- `DUR-010`: benchmark checkpoints are now integrated into the durable worker
+- Benchmark checkpoint integration is now present in the durable worker
   operation path with identity fingerprints and idempotent case reuse. Other
-  batch runners still require the same integration; status remains
-  `IN_PROGRESS`.
+  batch runners still require the same integration; no new debt ID is
+  registered until that broader requirement is audited.
 
 External blockers: `DASH-008` and `FINAL-003` require owner-authorized
 provider account evidence; `PERF-008` remains blocked by the reproduced GPU
