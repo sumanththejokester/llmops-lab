@@ -6,6 +6,7 @@ deserialize callables, modules or executable objects.
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
+from datetime import datetime
 from typing import Any
 
 from app.api.schemas.evaluation import EvaluationRequest
@@ -43,10 +44,12 @@ SUPPORTED_OPERATIONS = frozenset({
 
 
 def _plain(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.isoformat()
     if hasattr(value, "to_dict"):
         return value.to_dict()
     if is_dataclass(value):
-        return asdict(value)
+        return _plain(asdict(value))
     if isinstance(value, list):
         return [_plain(item) for item in value]
     if isinstance(value, dict):

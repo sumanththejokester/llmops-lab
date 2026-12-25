@@ -54,6 +54,9 @@ so stale workers cannot publish. Deterministic tests cover restoration without
 repeating a completed tool, cancellation before execution, trajectory listing,
 checkpoint replacement and tool-call identity persistence.
 
+The real isolated PostgreSQL verifier passed with
+`agent_checkpoint=verified restart_recovery=verified no_duplicate_tool_step=verified trajectory=verified`.
+
 Recovery does not provide arbitrary exactly-once semantics for external side
 effects. Ambiguous side-effecting tools require an explicit terminal failure or
 operator policy; deterministic/read-only steps are the supported automatic

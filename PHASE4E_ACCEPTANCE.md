@@ -145,9 +145,13 @@ scoped vector repair, Redis owner-safe leases and fail-closed coordination
 semantics explicit.
 
 Final deterministic evidence: `1121 passed, 17 deselected, 2 warnings in
-157.42s`; compilation and `git diff --check` passed. Full infrastructure status
+109.69s`; compilation and `git diff --check` passed. Full infrastructure status
 reported PostgreSQL authentication, Alembic `0007_phase4e_case_results`, Qdrant,
 Redis, API readiness, independent worker readiness and Streamlit availability.
 No additional hosted requests were made in this batch. Phase 4E remains
 conditionally accepted with the documented browser, Groq entitlement, Ollama
 GPU, and cross-store atomicity limitations; Phase 5 was not started.
+
+The isolated PostgreSQL agent verifier
+`scripts/verify_phase4e_agent_worker.py` passed with
+`agent_checkpoint=verified restart_recovery=verified no_duplicate_tool_step=verified trajectory=verified`.

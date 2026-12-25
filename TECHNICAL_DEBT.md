@@ -254,6 +254,7 @@ existing rows and is not closed by this provider-contract milestone.
   effects; production authentication/sandboxing, which remain outside this
   phase. Each remains assigned to its existing issue/target phase.
 - **Closure evidence:** full deterministic `1121 passed, 17 deselected, 2
-  warnings in 157.42s`; infrastructure status reported PostgreSQL, Alembic
+  warnings in 109.69s`; infrastructure status reported PostgreSQL, Alembic
   head, Qdrant, Redis, API, worker and Streamlit readiness. No paid or new
-  hosted request was used.
+  hosted request was used. The isolated PostgreSQL agent verifier also passed
+  crash recovery and no-duplicate-tool-step evidence.

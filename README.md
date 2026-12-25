@@ -1948,5 +1948,6 @@ and artifact reconciliation. See [PHASE4E_ACCEPTANCE.md](PHASE4E_ACCEPTANCE.md)
 and [PHASE4E_DASHBOARD_ACCEPTANCE.md](PHASE4E_DASHBOARD_ACCEPTANCE.md).
 
 Latest deterministic evidence is `1121 passed, 17 deselected, 2 warnings in
-157.42s`. Groq entitlement, Ollama GPU inference, browser-level regression and
+109.69s`. Isolated PostgreSQL agent crash/recovery and no-duplicate-tool-step
+verification also passed. Groq entitlement, Ollama GPU inference, browser-level regression and
 cross-store atomicity remain documented limitations. Phase 5 has not started.

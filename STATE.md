@@ -307,7 +307,7 @@ durability and hosted entitlement remain explicitly open or blocked.
   `app/dashboard/api_client.py` and explicit API-mode propagation in Chat/RAG.
 - Tests: focused agent/persistence/vector suite `23 passed in 4.54s`; dashboard
   data suite `13 passed in 1.84s`; full deterministic suite `1121 passed, 17
-  deselected, 2 warnings in 157.42s`; compileall and `git diff --check` passed.
+  deselected, 2 warnings in 109.69s`; compileall and `git diff --check` passed.
 - Infrastructure: `scripts/start.ps1 -SkipMigrations` started API, independent
   worker and Streamlit; status confirmed PostgreSQL authentication, Alembic
   `0007_phase4e_case_results`, Qdrant, Redis, API readiness and worker
@@ -315,5 +315,8 @@ durability and hosted entitlement remain explicitly open or blocked.
 - Remaining limitations: no new browser interaction evidence; Groq free
   entitlement and Ollama GPU remain external blockers; cross-store writes are
   not transactional; ambiguous agent side effects are not auto-replayed.
+- Agent restart evidence: isolated PostgreSQL verifier passed worker crash,
+  lease recovery, compatible checkpoint restore, one calculator execution and
+  historical trajectory publication.
 - Next single action: commit the verified Closure C-F implementation and
   documentation, push normally, then verify local/remote HEAD and working tree.
