@@ -12,12 +12,15 @@ def live():
 def ready(request: Request):
     container = request.app.state.container
     container.initialize()
+    storage_ready = container.storage_ready()
     return {
-        "status": "ready",
+        "status": "ready" if storage_ready else "unavailable",
         "dependencies": {
             "model_gateway": True,
             "model_catalog": True,
             "ollama": "optional",
             "hosted_providers": "optional",
+            "storage": "postgresql" if container.database is not None else "file",
+            "storage_ready": storage_ready,
         },
     }

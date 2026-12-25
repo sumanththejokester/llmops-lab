@@ -1749,3 +1749,16 @@ API-backed Chat adapter. It fails visibly when the API is unavailable and does
 not fall back to embedded inference. Use `LLMOPS_EXECUTION_MODE=embedded` for
 the existing local-service mode. Native provider streaming is available only
 through the API streaming endpoints.
+## Persistence backend
+
+File-backed persistence remains the default. Phase 4A adds an explicit PostgreSQL backend for chat conversations/messages, RAG conversation metadata/history, datasets/cases, and run metadata. It uses SQLAlchemy 2.x and Alembic; embeddings/vector retrieval and process-local jobs remain outside PostgreSQL.
+
+```powershell
+Copy-Item .env.example .env
+docker compose -f docker-compose.postgres.yml up -d
+alembic upgrade head
+$env:LLMOPS_PERSISTENCE_BACKEND = "postgresql"
+\.venv\Scripts\python.exe -m uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+```
+
+PostgreSQL mode fails readiness when its configured database is unavailable; it does not silently switch to file storage. Stop without deleting the named volume with `docker compose -f docker-compose.postgres.yml stop`. Preview non-destructive dataset imports with `\.venv\Scripts\python.exe scripts\migrate_file_storage.py`; execute only with `--execute`.

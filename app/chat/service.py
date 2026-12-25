@@ -8,6 +8,7 @@ from app.chat.models import (
 )
 from app.models.gateway import ModelGateway
 from app.models.router import RoutingRequest
+from app.persistence.repositories import ConversationRepository, InMemoryConversationRepository
 
 
 class ChatService:
@@ -17,10 +18,11 @@ class ChatService:
         self,
         gateway: ModelGateway,
         agent_runtime: AgentRuntime | None = None,
+        conversation_repository: ConversationRepository | None = None,
     ):
         self.gateway = gateway
         self.agent_runtime = agent_runtime
-        self._conversations: dict[str, ChatConversation] = {}
+        self._repository = conversation_repository or InMemoryConversationRepository()
 
     @staticmethod
     def _summarize_title(content: str) -> str:
@@ -52,7 +54,7 @@ class ChatService:
             title=title or "New Chat",
         )
 
-        self._conversations[conversation.conversation_id] = conversation
+        self._repository.save(conversation)
 
         return conversation
 
@@ -61,7 +63,7 @@ class ChatService:
         conversation_id: str,
     ) -> ChatConversation:
         try:
-            return self._conversations[conversation_id]
+            return self._repository.get(conversation_id)
         except KeyError as exc:
             raise KeyError(
                 f"Conversation not found: {conversation_id}"
@@ -71,12 +73,7 @@ class ChatService:
         self,
         conversation_id: str,
     ) -> None:
-        if conversation_id not in self._conversations:
-            raise KeyError(
-                f"Conversation not found: {conversation_id}"
-            )
-
-        del self._conversations[conversation_id]
+        self._repository.delete(conversation_id)
 
     def rename_conversation(
         self,
@@ -86,10 +83,11 @@ class ChatService:
         conversation = self.get_conversation(conversation_id)
         cleaned = " ".join((title or "").strip().split())
         conversation.title = cleaned[:40] if cleaned else "New Chat"
+        self._repository.save(conversation)
         return conversation
 
     def list_conversations(self) -> list[ChatConversation]:
-        return list(self._conversations.values())
+        return self._repository.list()
 
     def send_message(
         self,
@@ -131,6 +129,7 @@ class ChatService:
             role="user",
             content=content,
         )
+        self._repository.save(conversation)
         
         if use_agent:
             if self.agent_runtime is None:
@@ -183,6 +182,7 @@ class ChatService:
                     "agent": True,
                 },
             )
+            self._repository.save(conversation)
 
             return ChatResponse(
                 conversation_id=conversation.conversation_id,
@@ -250,6 +250,7 @@ class ChatService:
                 "trace_id": trace_id,
             },
         )
+        self._repository.save(conversation)
 
         return ChatResponse(
             conversation_id=conversation.conversation_id,

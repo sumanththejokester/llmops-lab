@@ -5,7 +5,7 @@ from typing import Any
 from app.core.config import settings
 from app.core.ids import generate_run_id
 from app.core.run import RunRecord
-from app.core.run_logger import RunLogger
+from app.core.run_logger import RunLogger, SqlRunLogger
 from app.core.trace import Trace
 from app.models.ollama_provider import OllamaProvider
 from app.models.registry import ModelRegistry
@@ -57,7 +57,9 @@ class ModelGateway:
         self.run_logger = (
             run_logger
             if run_logger is not None
-            else RunLogger(settings.run_log_path)
+            else (
+                RunLogger(settings.run_log_path)
+            )
         )
 
         self.router = router

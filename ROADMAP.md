@@ -89,3 +89,4 @@ At each checkpoint: goal, changed paths, test command/result, actual metrics, li
 - [x] Provider-neutral stream events, native Ollama/OpenAI-compatible adapter streaming, gateway inference semaphore, Chat streaming and RAG retrieval-before-generation streaming are implemented.
 - [x] Explicit API-backed Chat execution mode uses `LLMOPS_EXECUTION_MODE=api` and `LLMOPS_API_BASE_URL`; no silent embedded fallback.
 - [ ] API-backed RAG UI, full benchmark/experiment UI views and durable/distributed infrastructure remain deferred.
+- [x] Phase 4A foundation: explicit file/PostgreSQL backend selection, SQLAlchemy repositories for chat, RAG metadata, datasets and schema-level run metadata, Alembic initial migration, Compose development service and safe dataset import utility. PostgreSQL runtime verification remains blocked until the driver/daemon are available.

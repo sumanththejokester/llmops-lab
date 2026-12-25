@@ -21,17 +21,21 @@ class RAGChatService:
     def __init__(
         self,
         storage_dir: str | Path = "data/rag_chats",
+        repository=None,
     ) -> None:
         self.storage_dir = Path(storage_dir)
         self.storage_dir.mkdir(parents=True, exist_ok=True)
 
         self.history_path = self.storage_dir / "history.json"
+        self.repository = repository
 
     # ------------------------------------------------------------------
     # Persistence
     # ------------------------------------------------------------------
 
     def _load_all(self) -> list[RAGChatConversation]:
+        if self.repository is not None:
+            return self.repository.load_all()
         if not self.history_path.exists():
             return []
 
@@ -53,6 +57,9 @@ class RAGChatService:
         self,
         conversations: list[RAGChatConversation],
     ) -> None:
+        if self.repository is not None:
+            self.repository.save_all(conversations)
+            return
         payload = {
             "conversations": [
                 conversation.to_dict()

@@ -169,6 +169,7 @@ def stream_message(
         raise HTTPException(status_code=400, detail="Streaming requires provider and model.")
     with container.conversation_lock:
         conversation.add_message(role="user", content=payload.content)
+        container.chat._repository.save(conversation)
         prompt = container.chat._build_prompt(conversation)
     options = payload.options.model_dump(exclude_none=True)
 
@@ -185,6 +186,7 @@ def stream_message(
             if answer:
                 with container.conversation_lock:
                     conversation.add_message(role="assistant", content="".join(answer), metadata={"model": model, "provider": provider})
+                    container.chat._repository.save(conversation)
         except Exception as exc:
             data = {"type": "error", "error": f"{type(exc).__name__}: {exc}", "conversation_id": conversation_id,
                     "request_id": getattr(request.state, "request_id", None)}

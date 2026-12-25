@@ -8,6 +8,7 @@ def build_model_gateway(
     *,
     router: ModelRouter | None = None,
     rate_limiters: dict[str, list[RateLimiter]] | None = None,
+    run_logger=None,
 ) -> ModelGateway:
     """Build the application-wide model gateway."""
     return ModelGateway(
@@ -17,4 +18,5 @@ def build_model_gateway(
             if rate_limiters is not None
             else build_rate_limiters()
         ),
+        run_logger=run_logger,
     )

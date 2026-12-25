@@ -150,3 +150,12 @@ Update this file with date, changed files, test output, unresolved risks and exa
 - Added `GenerationStreamEvent`, native Ollama incremental streaming, Groq/OpenRouter SSE parsing, gateway streaming and shared process-local inference concurrency limiting.
 - Added Chat and RAG streaming endpoints; completed assistant messages are persisted only after text completion. Added explicit Streamlit Chat API mode through `LLMOPS_EXECUTION_MODE` and `LLMOPS_API_BASE_URL` with visible failures and no fallback.
 - Focused result after these changes: `29 passed` across API/gateway/provider tests, `compileall` passed. Full deterministic rerun and final Git review remain required.
+### 2026-12-25 Phase 4A PostgreSQL checkpoint
+
+- Starting state verified clean on `master` at `82f5c4264d8e515d4796a6da54f3a073b6428631`.
+- Added explicit `file|postgresql` persistence selection, SQLAlchemy 2.0.52 session lifecycle, normalized conversations/messages, RAG metadata/history, datasets/cases and run metadata, repository adapters, Alembic revision `0001_phase4a_storage`, Compose PostgreSQL 16 service, `.env.example`, and safe dataset import utility.
+- Chat and RAG streaming mutations now persist through the selected repository; PostgreSQL mode does not fall back to files after failure. Run logging uses the SQL adapter in PostgreSQL mode; vector retrieval, large document bytes, jobs and idempotency remain local/non-durable.
+- Environment evidence: Python 3.14.3, Docker 29.8.0, Compose v5.5.1, SQLAlchemy 2.0.52, Alembic 1.20.0, psycopg/psycopg-binary 3.3.11 installed in `.venv`; PostgreSQL 16-alpine healthy on loopback port 5432 with named volume.
+- Verification: SQLite Alembic upgrade succeeded; real PostgreSQL `pg_isready` succeeded; `alembic upgrade head` and `alembic current` reported `0001_phase4a_storage (head)`; PostgreSQL repository restart integration `1 passed`; PostgreSQL API suite `12 passed`; focused persistence/API/gateway suite `24 passed, 2 warnings`; final deterministic suite `1079 passed, 7 deselected, 2 warnings in 227.26s`.
+- Known limitations: result subsystems other than operational run metadata still use their existing file/MLflow loggers; no durable trace span/event tables or historical Chat/RAG JSONL importer yet; no distributed jobs, Redis, Qdrant or multi-worker guarantees; warnings remain from FastAPI/Starlette TestClient compatibility.
+- Next single action: inspect the post-push remote hash and final working-tree status.

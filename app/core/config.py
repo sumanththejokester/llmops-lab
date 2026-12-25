@@ -78,6 +78,17 @@ class Settings:
 
     run_log_path: str = _env("RUN_LOG_PATH", "data/runs/runs.jsonl")
 
+    # Persistence is explicit: PostgreSQL failures are never hidden by a
+    # fallback to the local adapters.
+    persistence_backend: str = _env("LLMOPS_PERSISTENCE_BACKEND", "file")
+    database_url: str = _env(
+        "LLMOPS_DATABASE_URL", "postgresql+psycopg://llmops:llmops_dev@localhost:5432/llmops"
+    )
+    database_connect_timeout: int = _env_int("LLMOPS_DATABASE_CONNECT_TIMEOUT", 5)
+    database_pool_size: int = _env_int("LLMOPS_DATABASE_POOL_SIZE", 5)
+    database_max_overflow: int = _env_int("LLMOPS_DATABASE_MAX_OVERFLOW", 10)
+    database_pool_pre_ping: bool = _env_bool("LLMOPS_DATABASE_POOL_PRE_PING", True)
+
     project_root: Path = Path(".")
 
 

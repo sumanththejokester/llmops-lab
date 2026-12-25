@@ -14,15 +14,19 @@ class DatasetRegistry:
     def __init__(
         self,
         base_path: str = "data/datasets",
+        repository=None,
     ):
         self.storage = DatasetStorage(
             base_path=base_path
         )
+        self.repository = repository
 
     def register(
         self,
         dataset: Dataset,
     ) -> str:
+        if self.repository is not None:
+            return self.repository.register(dataset)
         self.storage.save(dataset)
 
         return dataset_hash(dataset)
@@ -42,6 +46,8 @@ class DatasetRegistry:
                     f"dataset '{name}'"
                 )
 
+        if self.repository is not None:
+            return self.repository.load(name, version)
         return self.storage.load(
             name=name,
             version=version,
@@ -54,6 +60,8 @@ class DatasetRegistry:
 
         if not _SAFE_NAME.fullmatch(name):
             raise ValueError("Invalid dataset name.")
+        if self.repository is not None:
+            return self.repository.list_versions(name)
         prefix = f"{name}_v"
         versions: list[str] = []
 
@@ -70,6 +78,8 @@ class DatasetRegistry:
         return sorted(versions)
 
     def list_names(self) -> list[str]:
+        if self.repository is not None:
+            return self.repository.list_names()
         names = set()
         for path in self.storage.base_path.glob("*_v*.json"):
             stem, separator, _ = path.stem.rpartition("_v")

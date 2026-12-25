@@ -209,3 +209,22 @@ process-local inference semaphore. Chat and RAG stream endpoints emit
 retrieval/delta/completion/error events and commit assistant messages only
 after successful text completion. API-backed Streamlit Chat is selected only
 by `LLMOPS_EXECUTION_MODE=api`; failures are surfaced without embedded retry.
+## Phase 4A persistence
+
+Persistence is selected explicitly with `LLMOPS_PERSISTENCE_BACKEND=file|postgresql`. File mode preserves existing JSON/JSONL and in-memory adapters. PostgreSQL mode creates one SQLAlchemy 2.x engine during startup and uses a short-lived session per repository operation. Failed required database checks make readiness unavailable; there is no silent file fallback.
+
+The initial Alembic schema normalizes conversations/messages, RAG metadata/messages, datasets/cases, and operational run metadata. Frequently queried provider/model, status, trace, timestamp, dataset identity and message ordering fields are relational/indexed; flexible metadata and citations use JSON/JSONB. Uploaded document bytes remain local files and vector indexes remain in-memory. Process-local jobs and idempotency remain non-durable.
+
+```mermaid
+erDiagram
+  conversations ||--o{ messages : contains
+  rag_conversations ||--o{ rag_messages : contains
+  datasets ||--o{ dataset_cases : contains
+  conversations { string conversation_id PK; string provider; string model }
+  messages { string message_id PK; string conversation_id FK; int sequence }
+  datasets { int dataset_id PK; string name; string version; string sha256 }
+  dataset_cases { int case_id PK; int dataset_id FK; int sequence }
+  runs { string run_id PK; string trace_id; string status; string actual_model }
+```
+
+Use `docker compose -f docker-compose.postgres.yml up -d`, then `alembic upgrade head`. Stop without deleting data with `docker compose -f docker-compose.postgres.yml stop`. Preview supported dataset imports with `python scripts/migrate_file_storage.py`; add `--execute` only after reviewing counts. Historical chat/RAG imports are not silently performed.

@@ -11,6 +11,11 @@ from app.models.catalog import ModelCatalog, build_model_catalog
 from app.models.factory import build_model_gateway
 from app.models.router_service import ModelRouter
 from app.datasets.registry import DatasetRegistry
+from app.core.config import settings
+from app.persistence.database import Database
+from app.persistence.models import Base
+from app.persistence.repositories import SqlConversationRepository, SqlDatasetRepository, SqlRAGConversationRepository
+from app.core.run_logger import SqlRunLogger
 
 
 @dataclass
@@ -26,30 +31,50 @@ class ApplicationContainer:
     rag_service: object | None = None
     dataset_registry: DatasetRegistry | None = None
     conversation_lock: RLock = field(default_factory=RLock)
+    database: Database | None = None
 
     def initialize(self) -> None:
+        if settings.persistence_backend not in {"file", "postgresql"}:
+            raise ValueError("LLMOPS_PERSISTENCE_BACKEND must be 'file' or 'postgresql'.")
+        if settings.persistence_backend == "postgresql" and self.database is None:
+            self.database = Database(settings)
         if self.router is None:
             self.router = ModelRouter(self.catalog.to_registry())
         if self.gateway is None:
-            self.gateway = build_model_gateway(router=self.router)
+            self.gateway = build_model_gateway(
+                router=self.router,
+                run_logger=(SqlRunLogger(self.database) if self.database is not None else None),
+            )
         if self.agent_runtime is None:
             self.agent_runtime = build_agent_runtime(self.gateway)
         if self.chat is None:
             self.chat = ChatService(
                 self.gateway,
                 agent_runtime=self.agent_runtime,
+                conversation_repository=(
+                    SqlConversationRepository(self.database)
+                    if self.database is not None else None
+                ),
             )
         if self.dataset_registry is None:
-            self.dataset_registry = DatasetRegistry()
+            self.dataset_registry = DatasetRegistry(
+                repository=(SqlDatasetRepository(self.database) if self.database is not None else None)
+            )
 
     def close(self) -> None:
-        """Release future external resources; current adapters are synchronous."""
+        if self.database is not None:
+            self.database.close()
+
+    def storage_ready(self) -> bool:
+        return self.database.check() if self.database is not None else True
 
     def get_rag_chat(self):
         if self.rag_chat is None:
             from app.rag_chat.service import RAGChatService
 
-            self.rag_chat = RAGChatService()
+            self.rag_chat = RAGChatService(
+                repository=(SqlRAGConversationRepository(self.database) if self.database is not None else None)
+            )
         return self.rag_chat
 
     def get_rag_service(self):
