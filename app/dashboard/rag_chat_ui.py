@@ -1,3 +1,4 @@
+import os
 import tempfile
 from pathlib import Path
 
@@ -17,16 +18,20 @@ from app.rag.retrieval.hybrid import HybridRetrievalEngine
 from app.rag.retrieval.pipeline import RetrievalRerankingPipeline
 from app.rag.service import RAGService
 from app.rag.vectorstore.in_memory import InMemoryVectorStore
+from app.rag.vectorstore.qdrant import QdrantVectorStore
+from app.rag.vectorstore.document_repository import DocumentRepository
 from app.rag.embeddings.sentence_transformer import SentenceTransformerProvider
 from app.models.factory import build_model_gateway
 from app.dashboard.routing_data import build_default_registry
 from app.rag_chat.service import RAGChatService
+from app.dashboard.api_client import ApiRAGChatService
 
 def initialize_rag_state() -> None:
     """Initialize persistent RAG chat state."""
 
     if "rag_chat_service" not in st.session_state:
-        st.session_state.rag_chat_service = RAGChatService()
+        mode = os.getenv("LLMOPS_EXECUTION_MODE", "embedded").strip().lower()
+        st.session_state.rag_chat_service = ApiRAGChatService() if mode == "api" else RAGChatService()
 
     if "rag_service" not in st.session_state:
         st.session_state.rag_service = None
@@ -366,6 +371,10 @@ def render_rag_chat_sidebar() -> None:
                             width="stretch",
                             type="tertiary",
                         ):
+                            if rag_conversation.document_id and st.session_state.get("rag_service") is not None:
+                                indexer = getattr(st.session_state.rag_service, "persistent_indexer", None)
+                                if indexer is not None:
+                                    indexer.delete(rag_conversation.document_id)
                             service.delete_conversation(
                                 rag_conversation.conversation_id
                             )
@@ -429,10 +438,20 @@ def rename_rag_chat_dialog(conversation_id: str) -> None:
 
             st.rerun()
 
-def build_rag_service():
+def build_rag_service(document_repository=None):
     embedding_provider = SentenceTransformerProvider()
 
-    vector_store = InMemoryVectorStore()
+    from app.core.config import settings
+    vector_store = (
+        QdrantVectorStore(
+            url=settings.qdrant_url,
+            collection_name=settings.qdrant_collection,
+            timeout=settings.qdrant_timeout,
+            hnsw_m=settings.qdrant_hnsw_m,
+            hnsw_ef_construct=settings.qdrant_hnsw_ef_construct,
+        )
+        if settings.vector_backend == "qdrant" else InMemoryVectorStore()
+    )
 
     dense_engine = DenseRetrievalEngine(
         embedding_provider=embedding_provider,
@@ -486,6 +505,7 @@ def build_rag_service():
         citation_builder=CitationBuilder(),
         prompt_builder=DefaultPromptBuilder(),
         generation_service=generation_service,
+        document_repository=document_repository,
     )
 
 
@@ -629,6 +649,15 @@ def render_rag_chat() -> None:
                         )
                     )
 
+                    # API mode uploads and indexes through FastAPI; embedded mode
+                    # retains the existing local loader/indexer path.
+                    if isinstance(chat_service, ApiRAGChatService):
+                        conversation = chat_service.attach_document(conversation.conversation_id, None, document_path)
+                        st.session_state.rag_service = None
+                        st.rerun()
+
+                    previous_document_id = conversation.document_id
+
                     # 2. Load it into the RAG Document model.
                     loader = DocumentLoader()
 
@@ -645,6 +674,10 @@ def render_rag_chat() -> None:
                             document_path,
                         )
                     )
+                    if previous_document_id and previous_document_id != document.document_id:
+                        indexer = getattr(st.session_state.get("rag_service"), "persistent_indexer", None)
+                        if indexer is not None:
+                            indexer.delete(previous_document_id)
 
                     # 4. Build RAG engine if necessary.
                     if st.session_state.rag_service is None:
@@ -769,13 +802,20 @@ def render_rag_chat() -> None:
                 "Searching the document and generating an answer..."
             ):
                 try:
+                    chat_service = get_rag_chat_service()
 
-                    if st.session_state.rag_service is None:
+                    # API mode owns retrieval and generation in FastAPI.  Do
+                    # not construct a second local embedding/vector stack in
+                    # the dashboard process.
+                    if (
+                        not isinstance(chat_service, ApiRAGChatService)
+                        and st.session_state.rag_service is None
+                    ):
                         st.session_state.rag_service = (
                             build_rag_service()
                         )
 
-                    result = get_rag_chat_service().ask(
+                    result = chat_service.ask(
                         conversation_id=conversation.conversation_id,
                         query=query,
                         rag_service=st.session_state.rag_service,

@@ -89,6 +89,14 @@ class Settings:
     database_max_overflow: int = _env_int("LLMOPS_DATABASE_MAX_OVERFLOW", 10)
     database_pool_pre_ping: bool = _env_bool("LLMOPS_DATABASE_POOL_PRE_PING", True)
 
+    vector_backend: str = _env("LLMOPS_VECTOR_BACKEND", "memory")
+    qdrant_url: str = _env("LLMOPS_QDRANT_URL", "http://127.0.0.1:6333")
+    qdrant_collection: str = _env("LLMOPS_QDRANT_COLLECTION", "llmops_chunks")
+    qdrant_timeout: int = _env_int("LLMOPS_QDRANT_TIMEOUT", 5)
+    qdrant_hnsw_m: int = _env_int("LLMOPS_QDRANT_HNSW_M", 16)
+    qdrant_hnsw_ef_construct: int = _env_int("LLMOPS_QDRANT_HNSW_EF_CONSTRUCT", 100)
+    embedding_model_version: str = _env("LLMOPS_EMBEDDING_MODEL_VERSION", "v1")
+
     project_root: Path = Path(".")
 
 

@@ -14,6 +14,30 @@ from app.persistence.repositories import SqlConversationRepository, SqlDatasetRe
 from app.core.run import RunRecord
 from app.core.run_logger import SqlRunLogger
 from app.models.result import GenerationResult
+from app.rag.models import Document, DocumentChunk
+from app.rag.vectorstore.document_repository import DocumentRepository, sha256_text
+from app.rag.vectorstore.in_memory import InMemoryVectorStore
+from app.rag.vectorstore.persistent_indexer import PersistentDocumentIndexer
+from app.rag.chunking.recursive import RecursiveChunkingStrategy
+from app.rag.chunking.models import ChunkingConfig
+from app.rag.embeddings.provider import EmbeddingProvider
+
+
+class FakeEmbeddingProvider(EmbeddingProvider):
+    model_name = "fake-embedding"
+    dimensions = 2
+    version = "v1"
+
+    def __init__(self):
+        self.calls = 0
+
+    def embed(self, text):
+        self.calls += 1
+        return [1.0, 0.0]
+
+    def embed_batch(self, texts):
+        self.calls += len(texts)
+        return [[1.0, 0.0] for _ in texts]
 
 
 def database(tmp_path):
@@ -71,3 +95,28 @@ def test_sql_run_logger_preserves_correlation_and_result_metadata(tmp_path):
         assert row.trace_id == "trace-1"
         assert row.actual_model == "qwen3:4b"
         assert row.metadata_json["result"]["provider"] == "ollama"
+
+
+def test_document_manifest_preserves_chunk_metadata_and_is_replaceable(tmp_path):
+    db = database(tmp_path)
+    repo = DocumentRepository(db)
+    document = Document("doc-1", "notes.txt", "alpha beta", "text/plain", {"source": "test"})
+    chunks = [DocumentChunk("doc-1-chunk-0", "doc-1", "alpha", 0, 0, 5, {"page": 1})]
+    repo.upsert(document, chunks, chunking_hash="chunk-v1", embedding_model="fake", embedding_version="v1", embedding_dimensions=2)
+    manifest = repo.get("doc-1")
+    assert manifest is not None
+    assert manifest.content_sha256 == sha256_text("alpha beta")
+    assert repo.get_chunks("doc-1")[0].metadata["page"] == 1
+    repo.delete("doc-1")
+    assert repo.get("doc-1") is None
+
+
+def test_persistent_indexer_reuses_unchanged_embeddings(tmp_path):
+    db = database(tmp_path)
+    provider = FakeEmbeddingProvider()
+    store = InMemoryVectorStore()
+    indexer = PersistentDocumentIndexer(RecursiveChunkingStrategy(), ChunkingConfig(chunk_size=100, min_chunk_size=1), provider, store, DocumentRepository(db))
+    document = Document("doc-reuse", "notes.txt", "unchanged content", "text/plain")
+    assert indexer.index(document)["indexed"] == 1
+    assert indexer.index(document) == {"indexed": 0, "reused": 1, "idempotent": True}
+    assert provider.calls == 1

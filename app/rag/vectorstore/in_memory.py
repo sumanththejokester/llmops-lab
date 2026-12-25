@@ -19,6 +19,10 @@ class InMemoryVectorStore(VectorStore):
 
     def __init__(self) -> None:
         self._records: dict[str, VectorRecord] = {}
+        self._scope_document_id: str | None = None
+
+    def set_scope(self, document_id: str | None) -> None:
+        self._scope_document_id = document_id
 
     def add(self, records: list[VectorRecord]) -> None:
         if not records:
@@ -49,6 +53,8 @@ class InMemoryVectorStore(VectorStore):
         scored_records: list[tuple[VectorRecord, float]] = []
 
         for record in self._records.values():
+            if self._scope_document_id and record.chunk.document_id != self._scope_document_id:
+                continue
             if len(record.embedding) != len(query_embedding):
                 raise ValueError(
                     "query embedding dimensions do not match "
@@ -91,7 +97,22 @@ class InMemoryVectorStore(VectorStore):
             self._records.pop(record_id, None)
 
     def count(self) -> int:
+        if self._scope_document_id:
+            return sum(record.chunk.document_id == self._scope_document_id for record in self._records.values())
         return len(self._records)
+
+    def contains(self, record_id: str) -> bool:
+        return record_id in self._records
+
+    def get_embedding(self, record_id: str) -> list[float] | None:
+        record = self._records.get(record_id)
+        return list(record.embedding) if record else None
+
+    def list_record_ids(self, document_id: str) -> set[str]:
+        return {record_id for record_id, record in self._records.items() if record.chunk.document_id == document_id}
+
+    def delete_document(self, document_id: str) -> None:
+        self.delete([record_id for record_id, record in self._records.items() if record.chunk.document_id == document_id]) if any(record.chunk.document_id == document_id for record in self._records.values()) else None
 
     def clear(self) -> None:
         self._records.clear()

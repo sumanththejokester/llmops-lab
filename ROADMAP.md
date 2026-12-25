@@ -90,3 +90,15 @@ At each checkpoint: goal, changed paths, test command/result, actual metrics, li
 - [x] Explicit API-backed Chat execution mode uses `LLMOPS_EXECUTION_MODE=api` and `LLMOPS_API_BASE_URL`; no silent embedded fallback.
 - [ ] API-backed RAG UI, full benchmark/experiment UI views and durable/distributed infrastructure remain deferred.
 - [x] Phase 4A foundation: explicit file/PostgreSQL backend selection, SQLAlchemy repositories for chat, RAG metadata, datasets and schema-level run metadata, Alembic initial migration, Compose development service and safe dataset import utility. PostgreSQL runtime verification remains blocked until the driver/daemon are available.
+
+## Phase 4B persistent vector retrieval checkpoint
+
+- [x] Backend-neutral vector-store contract with explicit in-memory and Qdrant adapters.
+- [x] Qdrant Compose service with loopback ports, health check and named persistent volume.
+- [x] Alembic `0002_phase4b_vector_metadata` for normalized RAG document/chunk metadata, hashes, embedding compatibility and index status.
+- [x] Idempotent ingestion with compatible embedding reuse, stale-vector deletion, document scoping and PostgreSQL metadata.
+- [x] Persistent dense retrieval; existing BM25, RRF and reranking remain reusable service stages.
+- [x] Read-only PostgreSQL/Qdrant reconciliation and exact-versus-HNSW comparison support.
+- [x] API-backed RAG Chat dashboard upload/query path and readiness checks without silent backend fallback.
+- [x] Deterministic adapter/repository tests and real isolated PostgreSQL/Qdrant integration tests.
+- [ ] Distributed workers, atomic cross-store commit protocol, durable jobs, vector quantization and Phase 4C capabilities remain out of scope.

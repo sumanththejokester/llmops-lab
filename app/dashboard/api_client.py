@@ -7,6 +7,9 @@ from typing import Any
 import httpx
 
 from app.chat.models import ChatConversation, ChatMessage, ChatResponse
+from app.rag_chat.models import RAGChatConversation, RAGChatMessage
+from pathlib import Path
+from types import SimpleNamespace
 
 
 class ApiClientError(RuntimeError):
@@ -90,6 +93,81 @@ class ApiChatService:
                             provider=data["execution"].get("provider") or provider or "unknown",
                             run_id=data["execution"].get("run_id"), trace_id=data["execution"].get("trace_id"),
                             routing_reason=data.get("routing_reason"), metadata=data.get("metadata", {}))
+
+    def close(self):
+        self.client.close()
+
+
+class ApiRAGChatService:
+    """RAG conversation adapter used when Streamlit is configured for API mode."""
+
+    def __init__(self, base_url: str | None = None, timeout: float = 60.0):
+        self.base_url = (base_url or os.getenv("LLMOPS_API_BASE_URL", "http://127.0.0.1:8000")).rstrip("/")
+        self.client = httpx.Client(base_url=self.base_url, timeout=timeout)
+        self._uploads: dict[str, tuple[str, bytes]] = {}
+
+    def _request(self, method: str, path: str, **kwargs):
+        try:
+            response = self.client.request(method, path, **kwargs)
+        except httpx.HTTPError as exc:
+            raise ApiClientError(f"API unavailable at {self.base_url}: {exc}") from exc
+        if response.is_error:
+            try:
+                detail = response.json().get("error", {}).get("message") or response.text
+            except ValueError:
+                detail = response.text
+            raise ApiClientError(f"API request failed ({response.status_code}): {detail}")
+        return response.json() if response.content else None
+
+    @staticmethod
+    def _conversation(data):
+        return RAGChatConversation(
+            conversation_id=data["conversation_id"], title=data.get("title", "New RAG Chat"),
+            document_id=data.get("document_id"), document_filename=data.get("document_filename"),
+            provider=data.get("provider", "ollama"), model=data.get("model", "qwen3:4b"),
+            messages=[RAGChatMessage.from_dict(item) for item in data.get("messages", [])],
+        )
+
+    def create_conversation(self, title="New RAG Chat", model=None, provider=None):
+        return self._conversation(self._request("POST", "/api/v1/rag/conversations", json={"title": title, "model": model, "provider": provider}))
+
+    def get_conversation(self, conversation_id):
+        return self._conversation(self._request("GET", f"/api/v1/rag/conversations/{conversation_id}"))
+
+    def list_conversations(self):
+        return [self._conversation(item) for item in self._request("GET", "/api/v1/rag/conversations")]
+
+    def search(self, query):
+        query = query.strip().lower()
+        items = self.list_conversations()
+        if not query:
+            return items
+        return [item for item in items if query in item.title.lower() or any(query in message.content.lower() for message in item.messages)]
+
+    def delete_conversation(self, conversation_id):
+        self._request("DELETE", f"/api/v1/rag/conversations/{conversation_id}")
+
+    def rename_conversation(self, conversation_id, title):
+        return self._conversation(self._request("PATCH", f"/api/v1/rag/conversations/{conversation_id}", json={"title": title}))
+
+    def update_generation_target(self, conversation_id, *, model, provider):
+        return self._conversation(self._request("PATCH", f"/api/v1/rag/conversations/{conversation_id}", json={"model": model, "provider": provider}))
+
+    def save_uploaded_document(self, conversation_id, filename, content):
+        self._uploads[conversation_id] = (Path(filename).name, content)
+        return Path(filename).name
+
+    def attach_document(self, conversation_id, document, document_path):
+        filename, content = self._uploads.pop(conversation_id)
+        data = self._request("POST", f"/api/v1/rag/conversations/{conversation_id}/documents", files={"file": (filename, content, "application/octet-stream")})
+        return self._conversation(data["conversation"])
+
+    def get_conversation_history(self, conversation_id):
+        return self.get_conversation(conversation_id).messages
+
+    def ask(self, conversation_id, query, rag_service=None):
+        data = self._request("POST", f"/api/v1/rag/conversations/{conversation_id}/messages", json={"query": query})
+        return SimpleNamespace(answer=data["answer"], citations=data.get("citations", []), metadata=data.get("metadata", {}))
 
     def close(self):
         self.client.close()

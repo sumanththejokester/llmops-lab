@@ -1762,3 +1762,22 @@ $env:LLMOPS_PERSISTENCE_BACKEND = "postgresql"
 ```
 
 PostgreSQL mode fails readiness when its configured database is unavailable; it does not silently switch to file storage. Stop without deleting the named volume with `docker compose -f docker-compose.postgres.yml stop`. Preview non-destructive dataset imports with `\.venv\Scripts\python.exe scripts\migrate_file_storage.py`; execute only with `--execute`.
+
+### Phase 4B persistent vector retrieval
+
+```powershell
+docker compose -f docker-compose.qdrant.yml up -d
+$env:LLMOPS_VECTOR_BACKEND = "qdrant"
+$env:LLMOPS_QDRANT_URL = "http://127.0.0.1:6333"
+alembic upgrade head
+```
+
+Qdrant `v1.13.2` uses the named `llmops-qdrant-data` volume and binds only to
+loopback. The compatible client is constrained to `qdrant-client>=1.13,<1.14`.
+Persistent ingestion records SHA-256 document/chunk hashes and embedding
+compatibility metadata in PostgreSQL, reuses unchanged compatible embeddings,
+and removes stale vectors on replacement/deletion. BM25, RRF and reranking stay
+in the application pipeline. API-backed RAG Chat uploads and queries through
+FastAPI when `LLMOPS_EXECUTION_MODE=api`; it does not create a second local
+index. Integration tests use an isolated database and do not reset existing
+development data or volumes.

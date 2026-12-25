@@ -80,6 +80,19 @@ def list_rag_conversations(
     return [_conversation(item) for item in container.get_rag_chat().list_conversations()]
 
 
+@router.patch("/conversations/{conversation_id}", response_model=RAGConversationResponse)
+def update_rag_conversation(conversation_id: str, payload: dict, container: ApplicationContainer = Depends(get_container)):
+    service = container.get_rag_chat()
+    conversation = service.get_conversation(conversation_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    if "title" in payload:
+        conversation = service.rename_conversation(conversation_id, str(payload["title"]))
+    if "model" in payload or "provider" in payload:
+        conversation = service.update_generation_target(conversation_id, model=str(payload.get("model", conversation.model)), provider=str(payload.get("provider", conversation.provider)))
+    return _conversation(conversation)
+
+
 @router.get(
     "/conversations/{conversation_id}",
     response_model=RAGConversationResponse,
@@ -99,8 +112,15 @@ def delete_rag_conversation(
     conversation_id: str,
     container: ApplicationContainer = Depends(get_container),
 ):
-    if not container.get_rag_chat().delete_conversation(conversation_id):
+    chat = container.get_rag_chat()
+    conversation = chat.get_conversation(conversation_id)
+    if conversation is None:
         raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    if conversation.document_id:
+        indexer = getattr(container.get_rag_service(), "persistent_indexer", None)
+        if indexer is not None:
+            indexer.delete(conversation.document_id)
+    chat.delete_conversation(conversation_id)
 
 
 @router.get("/conversations/{conversation_id}/documents")
@@ -136,6 +156,7 @@ async def upload_document(
     _validate_file_signature(extension, content)
 
     service = container.get_rag_chat()
+    previous = service.get_conversation(conversation_id)
     destination = None
     try:
         destination = service.save_uploaded_document(
@@ -152,6 +173,10 @@ async def upload_document(
             document,
             destination,
         )
+        if previous and previous.document_id and previous.document_id != document.document_id:
+            indexer = getattr(container.get_rag_service(), "persistent_indexer", None)
+            if indexer is not None:
+                indexer.delete(previous.document_id)
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

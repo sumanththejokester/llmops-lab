@@ -39,3 +39,22 @@ class VectorStore(ABC):
     def clear(self) -> None:
         """Remove all records."""
         raise NotImplementedError
+
+    def set_scope(self, document_id: str | None) -> None:
+        """Limit subsequent searches to one document when supported."""
+
+    def contains(self, record_id: str) -> bool:
+        return False
+
+    def get_embedding(self, record_id: str) -> list[float] | None:
+        return None
+
+    def list_record_ids(self, document_id: str) -> set[str]:
+        return set()
+
+    def delete_document(self, document_id: str) -> None:
+        raise NotImplementedError
+
+    def count_for_document(self, document_id: str) -> int:
+        self.set_scope(document_id)
+        return self.count()

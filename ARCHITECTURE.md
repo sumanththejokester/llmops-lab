@@ -228,3 +228,21 @@ erDiagram
 ```
 
 Use `docker compose -f docker-compose.postgres.yml up -d`, then `alembic upgrade head`. Stop without deleting data with `docker compose -f docker-compose.postgres.yml stop`. Preview supported dataset imports with `python scripts/migrate_file_storage.py`; add `--execute` only after reviewing counts. Historical chat/RAG imports are not silently performed.
+
+## Phase 4B persistent vector retrieval
+
+PostgreSQL remains the system of record for normalized RAG document and chunk
+metadata; Qdrant is the derived persistent vector index. `VectorStore` remains
+backend-neutral: memory is the default and `QdrantVectorStore` is selected with
+`LLMOPS_VECTOR_BACKEND=qdrant`. PostgreSQL stores content/chunk hashes,
+embedding model/version/dimension, ordering and index status. Qdrant stores
+vectors and filterable document/chunk payloads. Uploaded bytes remain local.
+
+Ingestion is idempotent for matching content, chunking and embedding
+configuration. Compatible unchanged embeddings are reused; replacements and
+deletions remove stale document-scoped vectors. Dense retrieval uses Qdrant
+HNSW by default and exposes exact-search comparison; BM25, reciprocal-rank
+fusion and reranking remain service-level stages. A read-only reconciler reports
+PostgreSQL/Qdrant missing or orphaned chunk IDs. Readiness requires Qdrant in
+Qdrant mode, with no silent fallback. Cross-store atomic commits, distributed
+workers, backups/authentication and vector migrations remain future work.

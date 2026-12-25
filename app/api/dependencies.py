@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.persistence.database import Database
 from app.persistence.models import Base
 from app.persistence.repositories import SqlConversationRepository, SqlDatasetRepository, SqlRAGConversationRepository
+from app.rag.vectorstore.document_repository import DocumentRepository
 from app.core.run_logger import SqlRunLogger
 
 
@@ -68,6 +69,16 @@ class ApplicationContainer:
     def storage_ready(self) -> bool:
         return self.database.check() if self.database is not None else True
 
+    def vector_ready(self) -> bool:
+        if settings.vector_backend != "qdrant":
+            return True
+        from qdrant_client import QdrantClient
+        try:
+            QdrantClient(url=settings.qdrant_url, timeout=settings.qdrant_timeout).get_collections()
+            return True
+        except Exception:
+            return False
+
     def get_rag_chat(self):
         if self.rag_chat is None:
             from app.rag_chat.service import RAGChatService
@@ -81,7 +92,9 @@ class ApplicationContainer:
         if self.rag_service is None:
             from app.dashboard.rag_chat_ui import build_rag_service
 
-            self.rag_service = build_rag_service()
+            self.rag_service = build_rag_service(
+                document_repository=(DocumentRepository(self.database) if self.database is not None else None),
+            )
         return self.rag_service
 
 

@@ -100,7 +100,7 @@ class RunRow(Base):
     run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     trace_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    provider: Mapped[str | None] = mapped_column(String(80), index=True)
+    provider: Mapped[str | None] = mapped_column(String(80))
     requested_model: Mapped[str | None] = mapped_column(String(200))
     actual_model: Mapped[str | None] = mapped_column(String(200))
     prompt: Mapped[str | None] = mapped_column(Text)
@@ -109,3 +109,39 @@ class RunRow(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (Index("ix_runs_provider_model", "provider", "actual_model"),)
+
+
+class DocumentRow(Base):
+    __tablename__ = "rag_documents"
+    document_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    filename: Mapped[str] = mapped_column(String(512), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    source_path: Mapped[str | None] = mapped_column(String(2048))
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    chunking_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    embedding_model: Mapped[str] = mapped_column(String(256), nullable=False)
+    embedding_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    embedding_dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
+    index_status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    chunks: Mapped[list[DocumentChunkRow]] = relationship(back_populates="document", cascade="all, delete-orphan", order_by="DocumentChunkRow.chunk_index")
+
+
+class DocumentChunkRow(Base):
+    __tablename__ = "rag_document_chunks"
+    chunk_id: Mapped[str] = mapped_column(String(256), primary_key=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey("rag_documents.document_id", ondelete="CASCADE"), nullable=False)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    start_char: Mapped[int | None] = mapped_column(Integer)
+    end_char: Mapped[int | None] = mapped_column(Integer)
+    embedding_model: Mapped[str] = mapped_column(String(256), nullable=False)
+    embedding_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    embedding_dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
+    vector_status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending", index=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+    document: Mapped[DocumentRow] = relationship(back_populates="chunks")
+    __table_args__ = (UniqueConstraint("document_id", "chunk_index", name="uq_rag_document_chunk_index"), Index("ix_rag_document_chunks_document", "document_id"), Index("ix_rag_document_chunks_embedding", "embedding_model", "embedding_version", "embedding_dimensions"))

@@ -7,6 +7,7 @@ from app.rag.retrieval.models import RetrievalConfig
 from app.rag.reranking.models import RerankingConfig
 from app.rag.models import Document
 from app.rag.vectorstore.indexer import VectorIndexer
+from app.rag.vectorstore.persistent_indexer import PersistentDocumentIndexer
 
 @dataclass
 class RAGServiceConfig:
@@ -63,6 +64,7 @@ class RAGService:
         prompt_builder,
         generation_service,
         config: RAGServiceConfig | None = None,
+        document_repository=None,
     ):
         self.chunker = chunker
         self.embedding_provider = embedding_provider
@@ -75,6 +77,17 @@ class RAGService:
         self.generation_service = generation_service
         self.config = config or RAGServiceConfig.default()
         self._prepared_document_id: str | None = None
+        self.document_repository = document_repository
+        self.persistent_indexer = (
+            PersistentDocumentIndexer(
+                self.chunker,
+                (config or RAGServiceConfig.default()).chunking,
+                self.embedding_provider,
+                self.vector_store,
+                document_repository,
+            )
+            if document_repository is not None else None
+        )
         
         
     def prepare_document(
@@ -91,17 +104,14 @@ class RAGService:
 
         result = self._prepare_document(document)
         self._prepared_document_id = document.document_id
+        if hasattr(self.vector_store, "set_scope"):
+            self.vector_store.set_scope(document.document_id)
 
         return result
     
     def _prepare_document(self, document: Document):
         if not isinstance(document, Document):
             raise TypeError("document must be a Document")
-
-        # This RAG service currently operates on one active document.
-        # Clear previous dense vectors before indexing the new document.
-        if hasattr(self.vector_store, "clear"):
-            self.vector_store.clear()
 
         chunking_result = self.chunker.chunk(
             document,
@@ -110,12 +120,16 @@ class RAGService:
 
         chunks = chunking_result.chunks
 
-        indexer = VectorIndexer(
-            embedding_provider=self.embedding_provider,
-            vector_store=self.vector_store,
-        )
-
-        index_result = indexer.index_chunks(chunks)
+        if self.persistent_indexer is not None:
+            index_result = self.persistent_indexer.index(document)
+        else:
+            if hasattr(self.vector_store, "clear"):
+                self.vector_store.clear()
+            indexer = VectorIndexer(
+                embedding_provider=self.embedding_provider,
+                vector_store=self.vector_store,
+            )
+            index_result = indexer.index_chunks(chunks)
 
         if hasattr(self.retrieval_pipeline, "set_chunks"):
             self.retrieval_pipeline.set_chunks(chunks)

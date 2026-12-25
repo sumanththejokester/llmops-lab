@@ -38,6 +38,7 @@ msgpack>=1.0.0                         # Binary serialization format
 sqlalchemy>=2.0.0                      # ORM and SQL toolkit
 alembic>=1.13.0                        # Versioned database migrations
 psycopg[binary]>=3.2.0                # PostgreSQL driver for SQLAlchemy
+qdrant-client>=1.13,<1.14             # Qdrant 1.13-compatible client
 sqlite3                                # Built-in SQLite support (included with Python)
 
 # Monitoring & Observability

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Request
+from app.core.config import settings
 
 router = APIRouter(tags=["health"])
 
@@ -13,8 +14,10 @@ def ready(request: Request):
     container = request.app.state.container
     container.initialize()
     storage_ready = container.storage_ready()
+    vector_ready = container.vector_ready()
+    ready = storage_ready and vector_ready
     return {
-        "status": "ready" if storage_ready else "unavailable",
+        "status": "ready" if ready else "unavailable",
         "dependencies": {
             "model_gateway": True,
             "model_catalog": True,
@@ -22,5 +25,7 @@ def ready(request: Request):
             "hosted_providers": "optional",
             "storage": "postgresql" if container.database is not None else "file",
             "storage_ready": storage_ready,
+            "vector_store": settings.vector_backend,
+            "vector_ready": vector_ready,
         },
     }
