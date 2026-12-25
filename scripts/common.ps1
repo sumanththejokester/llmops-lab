@@ -121,7 +121,7 @@ function Get-ManagedProcess([string]$Name, [string]$CommandMarker) {
     $process = Get-CimInstance Win32_Process -Filter "ProcessId=$processId" -ErrorAction SilentlyContinue
     if ($process -and $process.CommandLine -like "*$CommandMarker*") { return $process }
     Remove-Item $pidPath -Force -ErrorAction SilentlyContinue
-    return $null
+    return @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like "*$CommandMarker*" } | Select-Object -First 1)
 }
 
 function Start-ManagedProcess([string]$Name, [string[]]$Arguments, [string]$CommandMarker) {
@@ -134,11 +134,13 @@ function Start-ManagedProcess([string]$Name, [string[]]$Arguments, [string]$Comm
 }
 
 function Stop-ManagedProcess([string]$Name, [string]$CommandMarker) {
-    $process = Get-ManagedProcess $Name $CommandMarker
-    if (-not $process) { Write-Host "$Name is not managed by this profile."; return }
-    Stop-Process -Id ([int]$process.ProcessId) -ErrorAction SilentlyContinue
+    $processes = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like "*$CommandMarker*" })
+    if (-not $processes) { Write-Host "$Name is not managed by this profile."; return }
+    foreach ($process in ($processes | Sort-Object ProcessId -Descending)) {
+        Stop-Process -Id ([int]$process.ProcessId) -ErrorAction SilentlyContinue
+    }
     Remove-Item (Get-PidFile $Name) -Force -ErrorAction SilentlyContinue
-    Write-Host "Stopped $Name (PID $($process.ProcessId))."
+    Write-Host "Stopped $Name process tree ($($processes.Count) process(es))."
 }
 
 function Invoke-ApplicationPython([string]$Code) {

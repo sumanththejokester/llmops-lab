@@ -386,6 +386,15 @@ Cancellation is checked at case boundaries and completed cases remain
 queryable. A provider call already in flight is not claimed to have terminated
 merely because a client disconnected.
 
+**Free-tier provider verification.** A model catalog is not an entitlement
+system. LLMOps Lab separates authentication, discovered metadata, account
+free-tier evidence, configured enablement and actual inference. OpenRouter's
+authenticated key response and free-model counter provided account evidence
+before a small request was admitted. Groq's models endpoint authenticated
+successfully but did not expose organization-specific limits, so its route
+remained disabled. This fail-closed sequence prevents a zero-price listing or
+valid API key from becoming an accidental paid route.
+
 **Cancellation and backpressure.** Cancellation is a durable request. Queued
 and retry-waiting jobs become cancelled immediately; running jobs observe
 cooperative checks at operation boundaries. A synchronous provider call is not

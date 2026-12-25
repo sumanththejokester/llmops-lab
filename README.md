@@ -1920,3 +1920,18 @@ resets the role password:
 Hosted keys are reported only as `PRESENT` or `MISSING`. Their presence does
 not establish free eligibility, and the startup workflow makes no hosted
 inference request.
+
+### Hosted free-tier verification
+
+Set `OPENROUTER_FREE_ELIGIBILITY_VERIFIED=true` only after the authenticated
+OpenRouter key endpoint confirms the account free tier and current free-model
+counter. Keep `GROQ_FREE_ELIGIBILITY_VERIFIED=false` until the account-specific
+Groq Console Limits page confirms the organization limits. The application
+rejects Groq models when that flag is false and rejects OpenRouter models that
+are not `openrouter/free` or a `:free` variant.
+
+The 2026-12-25 verification authenticated both keys, but only OpenRouter had
+programmatic free-tier evidence. OpenRouter live generation, API chat and
+native streaming were verified with small prompts; no Groq inference, paid
+fallback, billing or credit purchase occurred. Free quotas are time-varying and
+must be rechecked before future live tests.

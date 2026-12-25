@@ -84,3 +84,15 @@ Closure A is accepted for the bounded runner persistence/checkpoint scope with
 the limitations above. It does not accept the broader Phase 4E dashboard,
 historical-import, hosted-entitlement, streaming-interruption or Phase 5
 security requirements.
+
+## Hosted provider live verification — 2026-12-25
+
+| Provider | Authentication | Account-level free evidence | Live inference | Status |
+|---|---|---|---|---|
+| Groq | Official `/openai/v1/models` returned HTTP 200 and 11 current models | Not available from the API; exact organization limits require Groq Console Limits page | Not attempted | Blocked, fail-closed |
+| OpenRouter | `/api/v1/key` and `/api/v1/models` authenticated successfully | `is_free_tier=true`, free counter 0 used / 50 limit / 50 remaining; selected `:free` models report zero prompt/completion pricing | ModelGateway, FastAPI chat and native stream verified with current free models | Verified for free-tier scope |
+
+Current OpenRouter free catalog evidence included 458 total models, 14
+`:free` variants and 18 zero-priced models. The application enables only the
+explicit `openrouter/free` route after the local ignored flag is verified;
+catalog price metadata alone does not enable arbitrary models or fallback.

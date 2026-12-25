@@ -123,7 +123,22 @@ checkpoint integration and real isolated infrastructure verification scripts.
 
 | ID | Description | Current behavior | Expected behavior | Root cause | Priority | Dependencies | Acceptance criteria | Required verification | Status | Closure evidence / commit |
 |---|---|---|---|---|---|---|---|---|---|---|
-| OPS-001 | Shared local infrastructure configuration and startup | Application defaults used `llmops_dev`, while the existing PostgreSQL volume was initialized with the Compose-configured development credential; no shared full-profile startup automation existed. | FastAPI, workers, Streamlit and Alembic load one ignored local profile; startup is idempotent, health-gated and preserves volumes/processes outside scope. | Database fallback differed from Compose initialization and terminals had no consistent startup contract. | P1 | Docker Desktop, project virtual environment | Authentication succeeds; Alembic reaches head; PostgreSQL/Qdrant/Redis/Ollama/API/worker/Streamlit status is observable; safe stop preserves data. | Actual Windows PowerShell setup/start/status/stop run, synthetic durable job, migration verification and resource measurement. | RESOLVED | Existing container credential was verified without printing it; normal `llmops` DB upgraded from `0002_phase4b_vector_metadata` to `0007_phase4e_case_results`; scripts under `scripts/`; startup/readiness/synthetic job passed; commit pending. |
+| OPS-001 | Shared local infrastructure configuration and startup | Application defaults used `llmops_dev`, while the existing PostgreSQL volume was initialized with the Compose-configured development credential; no shared full-profile startup automation existed. | FastAPI, workers, Streamlit and Alembic load one ignored local profile; startup is idempotent, health-gated and preserves volumes/processes outside scope. | Database fallback differed from Compose initialization and terminals had no consistent startup contract. | P1 | Docker Desktop, project virtual environment | Authentication succeeds; Alembic reaches head; PostgreSQL/Qdrant/Redis/Ollama/API/worker/Streamlit status is observable; safe stop preserves data. | Actual Windows PowerShell setup/start/status/stop run, synthetic durable job, migration verification and resource measurement. | RESOLVED | Existing container credential was verified without printing it; normal `llmops` DB upgraded from `0002_phase4b_vector_metadata` to `0007_phase4e_case_results`; scripts under `scripts/`; startup/readiness/synthetic job passed; final checkpoint is recorded in Git. |
+
+### Hosted provider verification update — 2026-12-25
+
+`DASH-008` remains `BLOCKED`, but its evidence is now provider-specific:
+OpenRouter account-level free entitlement is verified for the current free
+tier and a small live request succeeded; Groq authentication is verified but
+account-specific free-plan limits are not exposed by the API. Groq still
+requires owner verification in the Groq Console Limits page before any live
+inference. No paid or unverified request was attempted.
+
+OpenRouter live evidence includes current `/models` and `/key` responses,
+`openrouter/free` catalog enablement, a successful ModelGateway/API request,
+native streaming, Redis coordination and PostgreSQL run/trace persistence.
+Free-model quota evidence was `0/50` used at verification time; it is
+time-varying and must not be treated as a permanent allowance.
 
 ## Closure A runner persistence audit — 2026-12-25
 

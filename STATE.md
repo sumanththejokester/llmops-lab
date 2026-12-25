@@ -250,3 +250,28 @@ durability and hosted entitlement remain explicitly open or blocked.
 - Docker memory snapshot: PostgreSQL 217.2 MiB, Qdrant 222.5 MiB, Redis
   5.2 MiB; existing Graph RAG Neo4j containers were 767.2 MiB, 781.6 MiB and
   651.6 MiB respectively. No Graph RAG container was modified.
+
+### Hosted provider free-tier verification — 2026-12-25
+
+- Repository checkpoint verified at `fd744b4db466dbe9777e13cfda5b3a5bdd47c313`.
+- Groq authentication succeeded against the official models endpoint and
+  returned 11 current model records. No Groq inference was sent: the endpoint
+  did not provide account-specific free-plan/quota evidence, so Groq remains
+  disabled by `GROQ_FREE_ELIGIBILITY_VERIFIED=false`.
+- OpenRouter authentication succeeded. The account endpoint reported
+  `is_free_tier=true` and `free_model_daily_requests={used:0, limit:50,
+  remaining:50}`. The current catalog returned 458 models, 14 `:free`
+  variants and 18 zero-priced models. The local ignored profile enables only
+  `openrouter/free`; paid fallback remains disabled.
+- OpenRouter live ModelGateway generation returned `102` for the deterministic
+  arithmetic prompt with 31 prompt, 51 completion and 82 total tokens in
+  2206.01 ms. A current `liquid/lfm-3-1.7b:free` native gateway stream
+  returned visible `102` text in 1266.57 ms to first text and 1271.8 ms total,
+  with 24 prompt, 52 completion and 76 total tokens.
+- FastAPI chat generation returned `102` with run and trace references.
+  PostgreSQL contains the hosted run/trace records and Redis coordination was
+  active. API SSE emitted native started/reasoning/completed/usage events; one
+  router response exhausted its small reasoning cap without visible text.
+- Automatic routing selected only the enabled OpenRouter free route when the
+  provider was preferred. Groq and all paid/unverified hosted routes remained
+  disabled with `free_eligibility_not_verified`.
