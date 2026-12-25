@@ -88,6 +88,18 @@ class Settings:
     cache_lock_wait_seconds: float = float(_env("LLMOPS_CACHE_LOCK_WAIT_SECONDS", "10"))
     cache_failure_mode: str = _env("LLMOPS_CACHE_FAILURE_MODE", "compute_through")
 
+    job_backend: str = _env("LLMOPS_JOB_BACKEND", "local")
+    job_poll_interval_seconds: float = float(_env("LLMOPS_JOB_POLL_INTERVAL_SECONDS", "0.25"))
+    job_lease_seconds: float = float(_env("LLMOPS_JOB_LEASE_SECONDS", "30"))
+    job_heartbeat_seconds: float = float(_env("LLMOPS_JOB_HEARTBEAT_SECONDS", "5"))
+    job_max_attempts: int = _env_int("LLMOPS_JOB_MAX_ATTEMPTS", 3)
+    job_worker_concurrency: int = _env_int("LLMOPS_JOB_WORKER_CONCURRENCY", 1)
+    job_max_queue: int = _env_int("LLMOPS_JOB_MAX_QUEUE", 100)
+    job_retry_base_seconds: float = float(_env("LLMOPS_JOB_RETRY_BASE_SECONDS", "1"))
+    job_retry_max_seconds: float = float(_env("LLMOPS_JOB_RETRY_MAX_SECONDS", "60"))
+    job_event_retention: int = _env_int("LLMOPS_JOB_EVENT_RETENTION", 500)
+    job_payload_max_bytes: int = _env_int("LLMOPS_JOB_PAYLOAD_MAX_BYTES", 1_000_000)
+
     run_log_path: str = _env("RUN_LOG_PATH", "data/runs/runs.jsonl")
 
     # Persistence is explicit: PostgreSQL failures are never hidden by a

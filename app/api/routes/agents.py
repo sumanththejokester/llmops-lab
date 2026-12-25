@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import Field
 
 from app.api.dependencies import ApplicationContainer, get_container
@@ -7,6 +7,7 @@ from dataclasses import asdict
 from app.evaluation.agent_evaluator import AgentEvaluator
 from app.evaluation.agent_trajectory import AgentTrajectory
 from app.evaluation.expected_trajectory import ExpectedTrajectory, ExpectedToolCall
+from app.api.durable_jobs import DurableIdempotencyConflict, DurableJobError
 
 router = APIRouter(prefix="/api/v1/agents", tags=["agents"])
 
@@ -76,6 +77,35 @@ def run_agent(
         metadata=result.metadata,
     )
     request.app.state.agent_runs[result.run_id or response.execution.request_id or str(id(result))] = result
+    return response
+
+
+@router.post("/runs/jobs", status_code=202)
+def submit_agent_job(
+    payload: AgentRunRequest,
+    request: Request,
+    container: ApplicationContainer = Depends(get_container),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    manager = request.app.state.jobs
+    if not hasattr(manager, "submit_operation"):
+        # Keep local mode behavior explicit: the existing synchronous endpoint
+        # remains available, while durable async submission requires PostgreSQL.
+        raise HTTPException(status_code=503, detail="Durable agent jobs require LLMOPS_JOB_BACKEND=postgresql.")
+    if payload.allowed_tools is not None and not set(payload.allowed_tools).issubset(set(container.agent_runtime.executor.tool_registry.list())):
+        raise HTTPException(status_code=403, detail="Requested tools are not enabled by server policy.")
+    try:
+        job, duplicate = manager.submit_operation(
+            "agent", payload.model_dump(), correlation_id=getattr(request.state, "request_id", None),
+            idempotency_key=idempotency_key, scope="agent",
+        )
+    except DurableIdempotencyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except DurableJobError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    response = {"job_id": job.job_id, "job_type": job.job_type, "status": job.status, "request_id": getattr(request.state, "request_id", None)}
+    if duplicate:
+        response["duplicate"] = True
     return response
 
 

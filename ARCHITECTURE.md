@@ -30,6 +30,47 @@ flowchart TD
  S --> D
 ```
 
+## Phase 4D durable execution
+
+```mermaid
+flowchart LR
+  API[FastAPI] -->|validated JSON| J[DurableJobManager]
+  J --> PG[(PostgreSQL jobs / attempts / events / idempotency)]
+  W1[Worker process 1] -->|SKIP LOCKED claim| PG
+  W2[Worker process 2] -->|SKIP LOCKED claim| PG
+  W1 --> REG[Allowlisted operation registry]
+  W2 --> REG
+  REG --> SERVICES[Existing evaluation, benchmark, agent and gateway services]
+  SERVICES --> REDIS[(Redis coordination)]
+  J --> SSE[Durable event replay / SSE]
+```
+
+`LLMOPS_JOB_BACKEND=local|postgresql` selects the execution backend. Local
+mode continues to use the bounded in-process `JobManager`. PostgreSQL mode
+stores a bounded JSON request payload, status, attempts, owner token, ownership
+generation, lease, cancellation timestamp, progress, result and error
+classification in normalized tables. `job_events` is the durable replay
+source; SSE connections poll it and do not hold a transaction open.
+
+The state machine is `queued -> running -> succeeded|failed|cancelled`, with
+`running -> retry_waiting -> running` for bounded retryable failures and
+`running -> recovery_required` after exhausted lease recovery. Cancellation is
+a persistent request and is confirmed only at a safe worker boundary. A claim
+is committed before execution. Completion, progress, renewal and failure are
+conditional on `(job_id, worker_id, ownership_token, ownership_generation)`;
+this fences stale workers at the database boundary. It cannot fence an
+already-issued external provider request, so exactly-once provider execution
+is not claimed.
+
+The worker uses a stable process identity, heartbeat row, configurable polling
+and concurrency, lease renewal and graceful shutdown. It reconstructs only
+allowlisted operations from versioned JSON payloads. A worker crash leaves an
+expired lease; a later worker marks it retryable or `recovery_required`
+according to attempt policy. Retry backoff is bounded exponential delay with
+jitter and operation failures are classified before retry. Existing Redis
+coordination remains active through `ModelGateway`; durable jobs do not create
+per-worker quota allowances.
+
 Arrows describe conceptual dependencies; not all tracking outputs have a dedicated UI. No separate production REST service is established in the inspected snapshot.
 
 ## Repository map
@@ -265,8 +306,9 @@ prevent stampedes; document replacement/deletion invalidates document-scoped
 retrieval keys. PostgreSQL remains metadata authority and Qdrant remains the
 derived vector index, so invalidation is not an atomic cross-store commit.
 Readiness reports Redis separately in Redis mode. Redis AOF and its named
-volume preserve state across container restart, while jobs and idempotency
-remain process-local until Phase 4D.
+volume preserve state across container restart. Jobs and idempotency are
+process-local in local mode and PostgreSQL-backed when Phase 4D durable mode is
+selected.
 
 ```mermaid
 flowchart LR

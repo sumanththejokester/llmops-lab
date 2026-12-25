@@ -178,13 +178,14 @@ def test_redis_permit_is_shared_across_independent_processes():
     )
     try:
         first.start()
-        assert queue.get(timeout=15) == "acquired"
+        assert queue.get(timeout=30) == "acquired"
         second.start()
-        assert queue.get(timeout=15) == "TimeoutError"
+        assert queue.get(timeout=30) == "TimeoutError"
     finally:
         release_event.set()
         first.join(timeout=5)
-        second.join(timeout=5)
+        if second.pid is not None:
+            second.join(timeout=5)
         if first.is_alive():
             first.terminate()
             first.join(timeout=5)

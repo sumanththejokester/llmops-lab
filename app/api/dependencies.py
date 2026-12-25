@@ -18,6 +18,9 @@ from app.persistence.repositories import SqlConversationRepository, SqlDatasetRe
 from app.rag.vectorstore.document_repository import DocumentRepository
 from app.core.run_logger import SqlRunLogger
 from app.core.coordination import CoordinationBackend, build_coordination_backend
+from app.persistence.models import WorkerRow
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import select
 
 
 @dataclass
@@ -39,7 +42,9 @@ class ApplicationContainer:
     def initialize(self) -> None:
         if settings.persistence_backend not in {"file", "postgresql"}:
             raise ValueError("LLMOPS_PERSISTENCE_BACKEND must be 'file' or 'postgresql'.")
-        if settings.persistence_backend == "postgresql" and self.database is None:
+        if settings.job_backend not in {"local", "postgresql"}:
+            raise ValueError("LLMOPS_JOB_BACKEND must be 'local' or 'postgresql'.")
+        if (settings.persistence_backend == "postgresql" or settings.job_backend == "postgresql") and self.database is None:
             self.database = Database(settings)
         if self.coordination is None:
             self.coordination = build_coordination_backend(settings)
@@ -86,6 +91,18 @@ class ApplicationContainer:
 
     def coordination_ready(self) -> bool:
         return self.coordination is not None and self.coordination.health()
+
+    def worker_ready(self) -> bool:
+        if settings.job_backend == "local":
+            return True
+        if self.database is None:
+            return False
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=max(settings.job_heartbeat_seconds * 3, 15))
+        try:
+            with self.database.session() as session:
+                return session.execute(select(WorkerRow.worker_id).where(WorkerRow.status == "running", WorkerRow.heartbeat_at >= cutoff).limit(1)).scalar_one_or_none() is not None
+        except Exception:
+            return False
 
     def get_rag_chat(self):
         if self.rag_chat is None:

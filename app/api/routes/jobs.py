@@ -42,8 +42,8 @@ async def job_events(job_id: str, request: Request):
         while True:
             events, terminal = manager.events_since(job_id, index)
             for event in events:
-                index += 1
-                yield f"event: {event['event']}\ndata: {json.dumps(event)}\n\n"
+                index = event.get("event_id", index + 1)
+                yield f"id: {index}\nevent: {event['event']}\ndata: {json.dumps(event)}\n\n"
             if terminal:
                 break
             if await request.is_disconnected():

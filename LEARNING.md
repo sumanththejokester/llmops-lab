@@ -301,3 +301,108 @@ and token-scoped leases provide crash recovery without unsafe release.
 Production deployments still need authentication/TLS, backups, failover,
 metrics and a tested recovery runbook. Those are registered for later
 deployment/security phases and are not claimed here.
+
+## 23. Durable jobs and distributed workers in Phase 4D
+
+**Job queues and producer-consumer architecture.** A job queue separates a
+producer, which validates and records work, from consumers, which claim and
+execute it. This provides backpressure and lets API latency remain independent
+of long inference or evaluation work. Phase 4D uses PostgreSQL rows as the
+durable queue and Python worker processes as competing consumers. Local mode
+keeps the earlier in-process queue for lightweight development. Redis Pub/Sub,
+Redis Streams, Celery, Kafka and Temporal are alternatives with different
+delivery, replay and operational trade-offs; none is introduced here.
+
+**Transactions, MVCC and row locking.** PostgreSQL transactions provide
+atomicity, consistency, isolation and durability. MVCC gives each statement a
+visibility snapshot while row locks serialize conflicting writers. A worker
+selects an eligible job with `SELECT ... FOR UPDATE SKIP LOCKED`, changes it to
+`running`, assigns an ownership token and lease, inserts an attempt and commits
+before executing. `SKIP LOCKED` prevents a worker from waiting behind another
+worker's claim, improving throughput under contention, but does not promise
+strict FIFO fairness. The claim transaction is short; model inference never
+holds it open.
+
+**Job state and fencing.** The implemented state machine is
+`queued -> running -> succeeded|failed|cancelled`, with
+`running -> retry_waiting -> running` for retryable errors and
+`running -> recovery_required` when attempts are exhausted after lease expiry.
+Each claim increments an ownership generation and has a random owner token.
+Progress, renewal, completion and failure updates require the job ID, worker
+ID, token and generation. A stale worker therefore cannot overwrite a newer
+database state. This is database fencing, not provider fencing: a request
+already sent to Ollama, Groq or OpenRouter may still complete externally.
+
+**Idempotency and delivery semantics.** An idempotency key is scoped and paired
+with a canonical SHA-256 request fingerprint. A unique PostgreSQL constraint
+and one submission transaction make equivalent concurrent submissions return
+the same job and conflicting payloads return HTTP 409. This gives durable
+submission idempotency, not exactly-once provider execution. Worker delivery
+is fundamentally at-least-once around crashes: a worker may execute after a
+lease expires and before the old external call is known to have stopped.
+At-most-once can lose work; exactly-once requires cooperation from every
+side-effecting downstream system and is not generally achievable here.
+
+**Leases and heartbeats.** A lease is an ownership promise that expires at a
+timestamp. Heartbeats update worker liveness, and a worker renews each active
+job lease periodically. If a process is terminated, a later worker converts
+the expired job to retry-waiting when policy permits, or recovery-required
+when attempts are exhausted. The lease duration must exceed normal database
+and scheduling jitter. Short leases improve recovery time but increase false
+expiry risk; long leases delay recovery.
+
+**Retries and backoff.** Retryable classes include provider timeout or
+connection failure, rate limit, Redis/database unavailability and worker
+crash. Permanent validation, policy and unsupported-operation errors do not
+retry. The delay is bounded exponential backoff with jitter:
+`delay = min(max_delay, base * 2^(attempt-1)) * U(0.8, 1.2)`. Jitter prevents
+many workers from retrying at the same instant. Provider-level retries and
+job-level retries can multiply work, so the job policy is intentionally
+bounded and does not blindly repeat side-effecting agent tools.
+
+**Checkpointing and partial work.** The Phase 4D schema supports progress and
+event metadata, and the synthetic verification operation reports progress.
+Existing batch runners are dispatched through the allowlisted registry, but
+full per-case durable checkpoint reuse for every evaluation, benchmark,
+experiment and red-team runner is not claimed. A future checkpoint record
+should include operation/configuration fingerprint, dataset identity and
+completed case IDs. Reusing a checkpoint whose model, dataset hash or config
+differs would silently corrupt benchmark meaning.
+
+**Cancellation and backpressure.** Cancellation is a durable request. Queued
+and retry-waiting jobs become cancelled immediately; running jobs observe
+cooperative checks at operation boundaries. A synchronous provider call is not
+reported as interrupted unless the provider contract proves it. Queue capacity
+counts queued, running and retry-waiting jobs, so accepted work has bounded
+database and worker pressure. This is backpressure, not a distributed quota or
+resource scheduler.
+
+**Events and SSE replay.** Every meaningful transition is written to
+`job_events` with a monotonically increasing database event ID for the job.
+SSE reads retained events in short transactions and emits `id:` values so a
+client can reconnect using the last received event. Event retention is bounded;
+expired history cannot be replayed and should be surfaced as a resynchronization
+condition in a future API refinement. Disconnecting an SSE client never
+cancels the job.
+
+**Queueing theory.** If arrival rate is `lambda` jobs/second and average time
+in the system is `W` seconds, Little's Law gives `L = lambda * W` for the
+average number of jobs in the system under stable conditions. Increasing
+workers can reduce queue wait only while downstream inference, Redis permits,
+CPU, memory and provider quotas have capacity. The Phase 4D synthetic worker
+experiment verifies correctness and process behavior, not real LLM throughput.
+
+**Transactional outbox and Saga alternatives.** A transactional outbox stores
+an event beside the domain write, then asynchronously delivers it. Phase 4D
+stores job events directly in PostgreSQL and polls them for SSE; it does not
+claim atomic publication to MLflow, Qdrant or local artifacts. A Saga would
+coordinate compensating actions across those systems, but compensation for a
+model call or uploaded artifact is domain-specific. Controlled repair remains
+Phase 4E scope.
+
+**Interview summary.** Explain that `SKIP LOCKED` implements competing
+consumers, a lease plus fencing token limits stale database writes, durable
+idempotency prevents duplicate submissions, and at-least-once execution still
+requires idempotent operation design. Then state the boundaries: no database
+transaction spans inference, provider calls are not fenced, workers do not
+make MLflow atomic, and exactly-once is not claimed.

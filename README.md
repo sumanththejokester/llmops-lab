@@ -112,10 +112,11 @@ curl.exe http://127.0.0.1:8000/api/v1/models
 curl.exe -X POST http://127.0.0.1:8000/api/v1/routing/decisions -H 'Content-Type: application/json' -d '{"prompt":"Choose a local chat model"}'
 ~~~
 
-The API is local-first and process-local. Conversations, rate-limit state and
-jobs are not shared between multiple Uvicorn workers, and jobs do not survive
-process restart. Do not expose it publicly without adding authentication,
-durable job storage, shared quotas and deployment controls.
+The API is local-first. File/local mode keeps conversations, rate-limit state
+and jobs process-local. PostgreSQL persistence plus `LLMOPS_JOB_BACKEND=postgresql`
+provides durable jobs and independent workers; it still requires explicit
+worker processes and does not claim provider-side exactly-once execution. Do
+not expose it publicly without authentication and deployment controls.
 
 ---
 
@@ -1741,8 +1742,8 @@ Start the API on loopback from the repository root:
 Swagger is available at `http://127.0.0.1:8000/docs`. Current API groups under
 `/api/v1` include health/readiness, models, routing, Chat, RAG Chat, agents,
 deterministic evaluations, bounded jobs/SSE events, datasets, and
-run/trace/metrics inspection. Jobs and SSE events are process-local and lost
-on restart.
+run/trace/metrics inspection. Jobs and SSE events are process-local in the
+default local backend; durable mode persists them in PostgreSQL.
 
 Set `LLMOPS_EXECUTION_MODE=api` and optionally `LLMOPS_API_BASE_URL` to use the
 API-backed Chat adapter. It fails visibly when the API is unavailable and does
@@ -1751,7 +1752,7 @@ the existing local-service mode. Native provider streaming is available only
 through the API streaming endpoints.
 ## Persistence backend
 
-File-backed persistence remains the default. Phase 4A adds an explicit PostgreSQL backend for chat conversations/messages, RAG conversation metadata/history, datasets/cases, and run metadata. It uses SQLAlchemy 2.x and Alembic; embeddings/vector retrieval and process-local jobs remain outside PostgreSQL.
+File-backed persistence remains the default. PostgreSQL mode persists chat conversations/messages, RAG conversation metadata/history, datasets/cases, run metadata and Phase 4D jobs/events/idempotency. It uses SQLAlchemy 2.x and Alembic; embeddings/vector retrieval remain outside PostgreSQL.
 
 ```powershell
 Copy-Item .env.example .env
@@ -1811,3 +1812,41 @@ not. Embedding and retrieval cache keys include compatibility, document and
 configuration identity. Document replacement/deletion invalidates dependent
 retrieval entries. This phase does not make jobs durable or establish an
 atomic PostgreSQL/Qdrant transaction.
+
+### Phase 4D durable jobs and workers
+
+Durable execution is selected explicitly with `LLMOPS_JOB_BACKEND=postgresql`.
+Apply migrations before starting the API or worker:
+
+```powershell
+$env:LLMOPS_PERSISTENCE_BACKEND = "postgresql"
+$env:LLMOPS_JOB_BACKEND = "postgresql"
+$env:LLMOPS_DATABASE_URL = "postgresql+psycopg://llmops:<development-password>@127.0.0.1:5432/llmops"
+\.venv\Scripts\python.exe -m alembic upgrade head
+\.venv\Scripts\python.exe -m uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+```
+
+Run one or more independent workers in separate PowerShell terminals:
+
+```powershell
+$env:LLMOPS_JOB_BACKEND = "postgresql"
+\.venv\Scripts\python.exe -m app.worker --worker-id worker-1 --concurrency 1
+```
+
+Use `--once` for a bounded smoke test. PostgreSQL is authoritative for job
+state, attempts, events, idempotency, ownership and recovery. Workers claim
+with short `FOR UPDATE SKIP LOCKED` transactions, commit the claim, execute
+outside the transaction, renew leases and publish results only with a matching
+worker token and ownership generation. Redis continues to enforce shared
+provider quotas, inference permits and cooldowns.
+
+The durable operation registry accepts only validated JSON payloads for the
+existing evaluation, benchmark, RAG benchmark/evaluation, calibration,
+experiment, regression, red-team and agent operation families. It never
+deserializes Python callables or executable module names. Equivalent scoped
+idempotency keys reuse a durable job; conflicting payloads return HTTP 409.
+Cancellation is persistent and cooperative. Queued jobs cancel immediately;
+running provider calls are not falsely reported as terminated. Expired leases
+are recovered according to attempt limits, but provider-side exactly-once
+execution is not claimed. Full domain result persistence and cross-store
+PostgreSQL/Qdrant repair remain Phase 4E scope.

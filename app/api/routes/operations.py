@@ -32,6 +32,7 @@ from app.rag_evaluation.models import RAGEvaluationCase, RAGEvaluationDataset
 from app.rag_evaluation.unified_runner import RAGUnifiedEvaluationRunner
 from app.evaluation.calibration.models import CalibrationCase
 from app.evaluation.calibration.runner import JudgeCalibrationRunner
+from app.api.durable_jobs import DurableIdempotencyConflict, DurableJobError
 
 router = APIRouter(prefix="/api/v1", tags=["operations"])
 
@@ -64,6 +65,23 @@ def _dataset(container: ApplicationContainer, name: str, version: str | None) ->
 
 def _submit(request: Request, job_type: str, payload: Any, fn: Callable[[], Any], key: str | None):
     manager = request.app.state.jobs
+    if hasattr(manager, "submit_operation"):
+        try:
+            job, duplicate = manager.submit_operation(
+                job_type,
+                payload.model_dump(),
+                correlation_id=request.state.request_id,
+                idempotency_key=key,
+                scope=job_type,
+            )
+        except DurableIdempotencyConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except DurableJobError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        response = {"job_id": job.job_id, "job_type": job.job_type, "status": job.status, "request_id": request.state.request_id}
+        if duplicate:
+            response["duplicate"] = True
+        return response
     if key:
         fingerprint = request.app.state.idempotency.fingerprint(payload.model_dump())
         try:

@@ -10,6 +10,7 @@ from app.evaluation.runner import EvaluationRunner
 from app.evaluation.judge.evaluator import LLMJudgeEvaluator
 from app.evaluation.semantic import EmbeddingSimilarityEvaluator
 from app.evaluation.sentence_transformer import SentenceTransformerProvider
+from app.api.durable_jobs import DurableIdempotencyConflict, DurableJobError
 
 router = APIRouter(prefix="/api/v1/evaluations", tags=["evaluations"])
 
@@ -75,6 +76,20 @@ def submit_evaluation_job(
     container: ApplicationContainer = Depends(get_container),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    if hasattr(request.app.state.jobs, "submit_operation"):
+        try:
+            job, duplicate = request.app.state.jobs.submit_operation(
+                "evaluation", payload.model_dump(), correlation_id=getattr(request.state, "request_id", None),
+                idempotency_key=idempotency_key, scope="evaluation",
+            )
+        except DurableIdempotencyConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except DurableJobError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        response = {"job_id": job.job_id, "job_type": job.job_type, "status": job.status, "request_id": getattr(request.state, "request_id", None)}
+        if duplicate:
+            response["duplicate"] = True
+        return response
     def execute():
         result = _pipeline(container, payload).run(
             input_text=payload.input_text,

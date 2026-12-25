@@ -13,6 +13,8 @@ from app.api.errors import (
     validation_error_handler,
 )
 from app.api.jobs import IdempotencyStore, JobManager
+from app.api.durable_jobs import DurableJobManager
+from app.core.config import settings
 from app.api.middleware import correlation_middleware
 from app.api.routes import (
     agents,
@@ -38,8 +40,12 @@ def create_app(container: ApplicationContainer | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.container = app_container
         app.state.container.initialize()
-        app.state.jobs = JobManager()
-        app.state.idempotency = IdempotencyStore()
+        if settings.job_backend == "postgresql":
+            app.state.jobs = DurableJobManager(app.state.container.database, worker_id="api")
+            app.state.idempotency = None
+        else:
+            app.state.jobs = JobManager()
+            app.state.idempotency = IdempotencyStore()
         app.state.agent_runs = {}
         yield
         app.state.jobs.shutdown()

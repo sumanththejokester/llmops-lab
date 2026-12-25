@@ -137,3 +137,19 @@ Acceptance gates for Phase 4E:
 Phase 4E does not automatically include Phase 5 security hardening, Phase 6
 deployment/DR, Phase 7 performance research or Phase 8 final acceptance. Those
 issues remain registered with their assigned targets.
+
+## Phase 4D durable jobs and distributed workers checkpoint
+
+- [x] Added `0003_phase4d_durable_jobs` with normalized jobs, attempts, events, durable idempotency and worker heartbeat tables.
+- [x] Added explicit `LLMOPS_JOB_BACKEND=local|postgresql`; local `JobManager` remains available and PostgreSQL mode does not fall back after failure.
+- [x] Added an allowlisted JSON operation registry for evaluation, benchmark, RAG benchmark/evaluation, calibration, experiment, regression, red-team and agent jobs, plus synthetic verification workloads.
+- [x] Added independent Windows-compatible `python -m app.worker` with configurable concurrency, polling, heartbeats, lease renewal, owner-checked completion, retries and expired-lease recovery.
+- [x] Added durable idempotency, queue capacity, cancellation requests, progress/events and SSE event IDs.
+- [x] Real PostgreSQL tests verify restart persistence, atomic distinct claims, worker process execution and forced-process termination recovery. Deterministic state-machine/idempotency/retry tests pass.
+- [ ] Full domain result persistence, controlled PostgreSQL/Qdrant repair, durable agent trajectory repositories, dashboard integration and distributed observability remain Phase 4E or later. Provider-side exactly-once execution is not claimed.
+
+Phase 4D uses PostgreSQL as the authoritative job store. Redis remains the
+coordination layer for quotas, inference permits and cooldowns, not the job
+source of truth. Claiming uses short transactions with `FOR UPDATE SKIP LOCKED`;
+inference runs outside transactions and result publication is fenced by worker
+identity, ownership token and generation.
