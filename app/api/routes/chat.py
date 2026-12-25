@@ -139,9 +139,13 @@ def send_message(
             request_id=getattr(request.state, "request_id", None),
             run_id=result.run_id,
             trace_id=result.trace_id,
-            requested_model=payload.model,
-            actual_model=result.model,
+            requested_model=result.metadata.get("requested_model") or payload.model,
+            actual_model=result.metadata.get("actual_model") or result.model,
             provider=result.provider,
+            prompt_tokens=result.metadata.get("prompt_tokens"),
+            completion_tokens=result.metadata.get("completion_tokens"),
+            total_tokens=result.metadata.get("total_tokens"),
+            finish_reason=result.metadata.get("finish_reason"),
             status="success",
         ),
         routing_reason=result.routing_reason,
@@ -175,18 +179,51 @@ def stream_message(
 
     def events():
         answer: list[str] = []
+        provider_completed = False
+        completion_metadata = {}
+        finish_reason = None
+        actual_model = model
         try:
             for event in container.gateway.stream(prompt, model=model, provider=provider, **options):
                 data = event.to_dict() if hasattr(event, "to_dict") else event
                 if data.get("type") == "text_delta" and data.get("text"):
                     answer.append(data["text"])
+                if data.get("type") == "completed":
+                    provider_completed = True
+                    completion_metadata = data.get("metadata") or {}
+                    finish_reason = data.get("finish_reason")
+                event_model = (data.get("metadata") or {}).get("actual_model")
+                if event_model:
+                    actual_model = event_model
                 data["conversation_id"] = conversation_id
                 data["request_id"] = getattr(request.state, "request_id", None)
                 yield f"event: {data.get('type', 'message')}\ndata: {json.dumps(data)}\n\n"
             if answer:
                 with container.conversation_lock:
-                    conversation.add_message(role="assistant", content="".join(answer), metadata={"model": model, "provider": provider})
+                    conversation.add_message(
+                        role="assistant",
+                        content="".join(answer),
+                        metadata={
+                            "requested_model": model,
+                            "actual_model": actual_model,
+                            "provider": provider,
+                            "provider_completed": provider_completed,
+                            "finish_reason": finish_reason,
+                            "usage": completion_metadata.get("usage"),
+                        },
+                    )
                     container.chat._repository.save(conversation)
+            else:
+                error = {
+                    "type": "error",
+                    "error": "Provider completed without a visible assistant answer.",
+                    "error_classification": "empty_user_answer",
+                    "provider_completed": provider_completed,
+                    "provider_metadata": completion_metadata,
+                    "conversation_id": conversation_id,
+                    "request_id": getattr(request.state, "request_id", None),
+                }
+                yield f"event: error\ndata: {json.dumps(error)}\n\n"
         except Exception as exc:
             data = {"type": "error", "error": f"{type(exc).__name__}: {exc}", "conversation_id": conversation_id,
                     "request_id": getattr(request.state, "request_id", None)}

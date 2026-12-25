@@ -107,6 +107,7 @@ class OllamaProvider(ModelProvider):
                 if response.prompt_eval_count is not None and response.eval_count is not None
                 else None
             ),
+            requested_model=model,
             actual_model=getattr(response, "model", None),
             load_duration_ms=(
                 response.load_duration / 1_000_000
@@ -147,7 +148,7 @@ class OllamaProvider(ModelProvider):
         request_kwargs = dict(normalized)
         if think is not None:
             request_kwargs["think"] = think
-        yield GenerationStreamEvent(type="started", metadata={"provider": "ollama", "model": model})
+        yield GenerationStreamEvent(type="started", metadata={"provider": "ollama", "requested_model": model})
         response = self.client.chat(
             model=model,
             messages=[{"role": "user", "content": prompt}],
@@ -177,8 +178,13 @@ class OllamaProvider(ModelProvider):
                 completion_tokens = chunk.get("eval_count", completion_tokens)
             if prompt_tokens is not None or completion_tokens is not None:
                 last_usage = {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens,
-                              "total_tokens": (prompt_tokens + completion_tokens if prompt_tokens is not None and completion_tokens is not None else None)}
+                              "total_tokens": (prompt_tokens + completion_tokens if prompt_tokens is not None and completion_tokens is not None else None),
+                              "reasoning_tokens": None}
             finish_reason = getattr(chunk, "done_reason", None) or (chunk.get("done_reason") if isinstance(chunk, dict) else None) or finish_reason
         if last_usage:
-            yield GenerationStreamEvent(type="usage", usage=last_usage)
-        yield GenerationStreamEvent(type="completed", finish_reason=finish_reason or "stop")
+            yield GenerationStreamEvent(type="usage", usage=last_usage, metadata={"actual_model": model})
+        yield GenerationStreamEvent(
+            type="completed",
+            finish_reason=finish_reason or "stop",
+            metadata={"actual_model": model, "usage": last_usage},
+        )

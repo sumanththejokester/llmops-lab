@@ -275,3 +275,23 @@ durability and hosted entitlement remain explicitly open or blocked.
 - Automatic routing selected only the enabled OpenRouter free route when the
   provider was preferred. Groq and all paid/unverified hosted routes remained
   disabled with `free_eligibility_not_verified`.
+
+### 2026-12-25 Phase 4E Closure B completion
+
+- Added provider answer-contract coverage for reasoning-only budget exhaustion:
+  provider completion, finish reason, usage/reasoning-token usage and resolved
+  model identity are preserved separately from visible answer success. Chat and
+  RAG never persist an empty assistant answer.
+- Added historical source audit/import coverage in
+  `scripts/migrate_file_storage.py`; all 17 current data sources were valid and
+  classified, with typed Chat/RAG/dataset import and controlled artifact
+  references for legacy result families.
+- Verification: final deterministic suite `1117 passed, 17 deselected, 2
+  warnings in 106.49s`; focused post-fix provider/Chat/Closure suite `25
+  passed, 2 warnings`; compileall passed.
+- Live evidence: three authorized OpenRouter free requests, including native
+  streaming. Reasoning-only responses had `finish_reason=length`, bounded
+  completion/reasoning usage and resolved free-model identities; no paid or
+  Groq request was made and no empty answer was published.
+- Next single action: commit and push the verified Closure B changes, then
+  stop before Closure C or Phase 5.

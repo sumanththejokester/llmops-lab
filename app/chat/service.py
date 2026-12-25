@@ -211,7 +211,9 @@ class ChatService:
                 **generation_kwargs,
             )
 
-            response_model = result.generation.model
+            actual_model = getattr(result.generation, "actual_model", None)
+            requested_model = getattr(result.generation, "requested_model", None)
+            response_model = actual_model or result.generation.model
             response_provider = result.generation.provider
 
             routing_reason = result.routing_decision.reason
@@ -219,6 +221,13 @@ class ChatService:
             metadata = {
                 "routing": result.routing_decision.metadata,
                 "history_messages": conversation.message_count,
+                "requested_model": requested_model or result.routing_decision.model,
+                "actual_model": actual_model or result.generation.model,
+                "finish_reason": getattr(result.generation, "finish_reason", None),
+                "prompt_tokens": getattr(result.generation, "prompt_tokens", None),
+                "completion_tokens": getattr(result.generation, "completion_tokens", None),
+                "total_tokens": getattr(result.generation, "total_tokens", None),
+                "reasoning_tokens": getattr(result.generation, "reasoning_tokens", None),
             }
 
             run_id = result.run_id
@@ -235,17 +244,31 @@ class ChatService:
                 **generation_kwargs,
             )
 
-            response_model = result.generation.model
+            actual_model = getattr(result.generation, "actual_model", None)
+            requested_model = getattr(result.generation, "requested_model", None)
+            response_model = actual_model or result.generation.model
             response_provider = result.generation.provider
 
             routing_reason = None
 
             metadata = {
                 "history_messages": conversation.message_count,
+                "requested_model": requested_model or conversation.model,
+                "actual_model": actual_model or result.generation.model,
+                "finish_reason": getattr(result.generation, "finish_reason", None),
+                "prompt_tokens": getattr(result.generation, "prompt_tokens", None),
+                "completion_tokens": getattr(result.generation, "completion_tokens", None),
+                "total_tokens": getattr(result.generation, "total_tokens", None),
+                "reasoning_tokens": getattr(result.generation, "reasoning_tokens", None),
             }
 
             run_id = result.run_id
             trace_id = result.trace_id
+
+        if not isinstance(result.generation.text, str) or not result.generation.text.strip():
+            raise RuntimeError(
+                "Provider completed without a visible assistant answer."
+            )
 
         assistant_message = conversation.add_message(
             role="assistant",

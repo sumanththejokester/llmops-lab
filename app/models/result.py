@@ -14,9 +14,11 @@ class GenerationResult:
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     total_tokens: int | None = None
+    requested_model: str | None = None
     actual_model: str | None = None
     finish_reason: str | None = None
     reasoning: str | None = None
+    reasoning_tokens: int | None = None
     provider_metadata: dict[str, object] | None = None
 
     load_duration_ms: float | None = None

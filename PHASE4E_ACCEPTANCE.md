@@ -96,3 +96,30 @@ Current OpenRouter free catalog evidence included 458 total models, 14
 `:free` variants and 18 zero-priced models. The application enables only the
 explicit `openrouter/free` route after the local ignored flag is verified;
 catalog price metadata alone does not enable arbitrary models or fallback.
+
+## Closure B - provider answer contract and historical source coverage
+
+- Native streaming preserves provider finish reason, usage including
+  reasoning-token counts, requested model and resolved/actual model metadata.
+- Provider completion is separate from user-answer success. Chat and RAG
+  streaming publish an `empty_user_answer` error and do not persist an empty
+  assistant message when reasoning-only output exhausts its token budget.
+- `scripts/migrate_file_storage.py` validated 17/17 current data sources with
+  no conflicts. Typed Chat, RAG Chat and dataset records have import paths;
+  legacy evaluation, judge calibration, benchmark, run, regression, red-team,
+  agent-trajectory and document sources are preserved as controlled artifact
+  references where no lossless typed importer exists. No source is deleted.
+- Focused Closure B verification: `25 passed, 2 warnings` after the final
+  reasoning-only adapter fix; compileall passed. Final deterministic suite:
+  `1117 passed, 17 deselected, 2 warnings in 106.49s` with hosted credentials
+  and durable backends disabled.
+- Three small authorized OpenRouter requests were used. The final native
+  stream preserved `finish_reason=length`, `completion_tokens=16`,
+  `reasoning_tokens=16`, and an actual free-model identity for requested
+  `openrouter/free` while producing no visible text. The final non-streaming
+  request also preserved provider completion with `text_present=False`. No
+  paid or Groq request was made.
+
+The full deterministic suite and final live OpenRouter streaming acceptance
+remain the closure gates. Groq remains disabled and Ollama GPU remains
+externally blocked.

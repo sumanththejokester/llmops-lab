@@ -75,7 +75,7 @@ def main() -> int:
     print({
         "provider": result.provider,
         "requested_model": model,
-        "actual_model": result.model,
+        "actual_model": result.actual_model or result.model,
         "latency_ms": result.latency_ms or elapsed_ms,
         "prompt_tokens": result.prompt_tokens,
         "completion_tokens": result.completion_tokens,

@@ -48,7 +48,7 @@ class SqlRunLogger:
             row.prompt = run.prompt
             row.provider = getattr(result, "provider", None)
             row.requested_model = getattr(result, "requested_model", None) or getattr(result, "model", None)
-            row.actual_model = getattr(result, "model", None)
+            row.actual_model = getattr(result, "actual_model", None) or getattr(result, "model", None)
             row.ended_at = getattr(result, "timestamp", None)
             payload = run.to_dict()
             row.metadata_json = {"result": payload.get("result") or {}, **(run.metadata or {})}

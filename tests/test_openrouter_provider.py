@@ -86,6 +86,35 @@ def test_openrouter_provider_generates_from_http_response(monkeypatch):
     ]
 
 
+def test_openrouter_provider_preserves_reasoning_only_completion(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "model": "resolved/free-model",
+                "choices": [{
+                    "message": {"content": None, "reasoning_content": "internal"},
+                    "finish_reason": "length",
+                }],
+                "usage": {
+                    "prompt_tokens": 3,
+                    "completion_tokens": 4,
+                    "total_tokens": 7,
+                    "completion_tokens_details": {"reasoning_tokens": 4},
+                },
+            }
+
+    monkeypatch.setattr("app.models.openrouter_provider.httpx.post", lambda *args, **kwargs: FakeResponse())
+    result = OpenRouterProvider(api_key="test-key").generate("Answer", "openrouter/free")
+    assert result.text == ""
+    assert result.reasoning == "internal"
+    assert result.reasoning_tokens == 4
+    assert result.finish_reason == "length"
+    assert result.actual_model == "resolved/free-model"
+
+
 def test_openrouter_provider_maps_common_parameters(monkeypatch):
     captured = {}
 

@@ -121,18 +121,23 @@ class OpenRouterProvider(ModelProvider):
 
         try:
             choice = data["choices"][0]
-            text = choice["message"]["content"]
+            message = choice["message"]
+            text = message.get("content")
+            reasoning = message.get("reasoning_content") or message.get("reasoning")
         except (KeyError, IndexError, TypeError) as exc:
             raise InvalidProviderResponseError(
                 "OpenRouter response has an invalid chat shape."
             ) from exc
 
+        if text is None:
+            text = ""
         if not isinstance(text, str):
             raise InvalidProviderResponseError(
                 "OpenRouter response content must be a string."
             )
 
         usage = data.get("usage") or {}
+        details = usage.get("completion_tokens_details") or {}
 
         return GenerationResult(
             text=text,
@@ -142,8 +147,11 @@ class OpenRouterProvider(ModelProvider):
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
             total_tokens=usage.get("total_tokens"),
+            requested_model=model,
             actual_model=data.get("model"),
             finish_reason=choice.get("finish_reason"),
+            reasoning=reasoning if isinstance(reasoning, str) else None,
+            reasoning_tokens=details.get("reasoning_tokens"),
             provider_metadata={"id": data.get("id")} if data.get("id") else None,
         )
 

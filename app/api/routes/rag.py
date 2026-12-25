@@ -278,6 +278,15 @@ def stream_rag(
                 citations = [c.to_dict() if hasattr(c, "to_dict") else c for c in citation_result.citations]
                 chat.add_message(conversation_id, RAGChatMessage(role="user", content=payload.query))
                 chat.add_message(conversation_id, RAGChatMessage(role="assistant", content="".join(answer), citations=citations))
+            else:
+                data = {
+                    "type": "error",
+                    "error": "Provider completed without a visible assistant answer.",
+                    "error_classification": "empty_user_answer",
+                    "conversation_id": conversation_id,
+                    "request_id": getattr(request.state, "request_id", None),
+                }
+                yield f"event: error\ndata: {json.dumps(data)}\n\n"
         except Exception as exc:
             data = {"type": "error", "error": f"{type(exc).__name__}: {exc}", "conversation_id": conversation_id,
                     "request_id": getattr(request.state, "request_id", None)}

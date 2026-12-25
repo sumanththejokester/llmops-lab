@@ -220,3 +220,20 @@ for the checkpointable benchmark operation, not arbitrary agent continuation.
 - The Agents page currently reads a historical evaluation snapshot rather than running an interactive agent workflow.
 - Routing is catalog-based. Local Ollama routes are enabled; hosted routes remain gated by credentials and explicit free-eligibility verification.
 - Phase 4C must review `DIST-*` issues before implementation and update their statuses at phase closure.
+
+## Closure B implementation audit - 2026-12-25
+
+The provider answer contract is implemented and deterministically verified.
+Streaming carries provider completion metadata separately from visible answer
+success, including finish reason, actual model and reasoning-token usage.
+Empty visible output is an error and is never persisted as an assistant answer.
+Historical file coverage is validated by the migration audit: 17/17 current
+sources are parseable and classified; typed Chat/RAG/dataset import is
+available and other legacy families are retained as artifact references.
+
+Closure B evidence is complete: the final deterministic suite passed `1117
+passed, 17 deselected, 2 warnings in 106.49s`; three bounded OpenRouter free
+requests preserved reasoning-only completion metadata and no empty assistant
+answer was published. Groq free entitlement and Ollama GPU inference remain
+blocked external conditions. Broader Phase 4E debt remains tracked in its
+existing rows and is not closed by this provider-contract milestone.

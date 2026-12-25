@@ -58,13 +58,14 @@ def run_evaluation(
             run_id=result.evaluation.run_id,
             trace_id=result.evaluation.trace_id,
             requested_model=payload.model,
-            actual_model=result.generation.model,
+            actual_model=result.generation.actual_model or result.generation.model,
             provider=result.generation.provider,
             latency_ms=result.generation.latency_ms,
             prompt_tokens=result.generation.prompt_tokens,
             completion_tokens=result.generation.completion_tokens,
             total_tokens=result.generation.total_tokens,
             finish_reason=result.generation.finish_reason,
+            reasoning_tokens=result.generation.reasoning_tokens,
         ),
     )
 

@@ -187,3 +187,14 @@ dashboard and historical-import evidence. Phase 5 has not started.
 - [ ] Real PostgreSQL execution/restart evidence for every non-benchmark runner,
   safe agent step recovery and exactly-once external provider execution remain
   limitations and are not silently marked complete.
+
+### Phase 4E Closure B - provider answer contract and historical coverage
+
+- [x] Preserve requested versus resolved model identity, provider finish reason,
+  usage and reasoning-token usage through generation and API contracts.
+- [x] Treat provider completion separately from visible answer success; reject
+  reasoning-only/empty assistant output and avoid persisting empty answers.
+- [x] Audit current historical JSON/JSONL/document sources and provide typed
+  imports or controlled artifact-reference preservation.
+- [x] Final deterministic and authorized free-tier streaming evidence is
+  recorded for Closure B; broader Phase 4E gates remain separate.
