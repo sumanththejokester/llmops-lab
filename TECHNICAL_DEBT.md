@@ -232,8 +232,9 @@ sources are parseable and classified; typed Chat/RAG/dataset import is
 available and other legacy families are retained as artifact references.
 
 Closure B evidence is complete: the final deterministic suite passed `1117
-passed, 17 deselected, 2 warnings in 106.49s`; three bounded OpenRouter free
-requests preserved reasoning-only completion metadata and no empty assistant
-answer was published. Groq free entitlement and Ollama GPU inference remain
+passed, 17 deselected, 2 warnings in 106.49s`; two post-fix bounded OpenRouter
+free requests preserved reasoning-only completion metadata and no empty
+assistant answer was published. The first request exposed the null-content gap
+and was followed by the deterministic fix. Groq free entitlement and Ollama GPU inference remain
 blocked external conditions. Broader Phase 4E debt remains tracked in its
 existing rows and is not closed by this provider-contract milestone.

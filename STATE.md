@@ -290,8 +290,9 @@ durability and hosted entitlement remain explicitly open or blocked.
   warnings in 106.49s`; focused post-fix provider/Chat/Closure suite `25
   passed, 2 warnings`; compileall passed.
 - Live evidence: three authorized OpenRouter free requests, including native
-  streaming. Reasoning-only responses had `finish_reason=length`, bounded
-  completion/reasoning usage and resolved free-model identities; no paid or
+  streaming. The first exposed the null-content adapter gap; two post-fix
+  reasoning-only responses had `finish_reason=length`, bounded
+  completion/reasoning usage and resolved free-model identities. No paid or
   Groq request was made and no empty answer was published.
 - Next single action: commit and push the verified Closure B changes, then
   stop before Closure C or Phase 5.

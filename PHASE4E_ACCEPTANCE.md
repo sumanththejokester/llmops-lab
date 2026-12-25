@@ -118,7 +118,9 @@ catalog price metadata alone does not enable arbitrary models or fallback.
   `reasoning_tokens=16`, and an actual free-model identity for requested
   `openrouter/free` while producing no visible text. The final non-streaming
   request also preserved provider completion with `text_present=False`. No
-  paid or Groq request was made.
+  paid or Groq request was made; the first request exposed the null-content
+  adapter gap that was fixed and covered deterministically before the final
+  two requests.
 
 The full deterministic suite and final live OpenRouter streaming acceptance
 remain the closure gates. Groq remains disabled and Ollama GPU remains
