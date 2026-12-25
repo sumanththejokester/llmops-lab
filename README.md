@@ -1878,3 +1878,45 @@ a benchmark after forced worker termination and reused the committed case.
 The current deterministic result is **1109 passed, 17 deselected, 2 warnings**;
 provider interruption and exactly-once external inference remain explicitly
 unsupported.
+
+## Windows local infrastructure profile
+
+The repository uses the ignored `.env` as the shared configuration source for
+FastAPI, durable workers, Streamlit and Alembic. PowerShell environment
+variables still take precedence, so remove stale `LLMOPS_DATABASE_URL` or
+backend overrides from a terminal when testing the shared profile.
+
+First-time setup and explicit migration:
+
+```powershell
+.\scripts\setup.ps1 -FullInfrastructure -ApplyMigrations
+```
+
+Daily startup, status and safe application shutdown:
+
+```powershell
+.\scripts\start.ps1
+.\scripts\status.ps1
+.\scripts\stop.ps1
+```
+
+`start.ps1` combines the PostgreSQL, Qdrant and Redis Compose files under the
+existing `llmops-lab` project, waits for infrastructure and the independent
+worker, starts FastAPI and Streamlit in API mode, and is safe to rerun. Use
+`.\scripts\stop.ps1 -Infrastructure` only when those three LLMOps services
+should also stop; named volumes are preserved and Graph RAG containers are not
+addressed.
+
+If PostgreSQL reports authentication failure, inspect the running container's
+configured role/database and rerun setup; the script synchronizes only the
+ignored local database URL from the existing container configuration and never
+resets the role password:
+
+```powershell
+.\scripts\setup.ps1 -FullInfrastructure -ApplyMigrations
+.\scripts\status.ps1
+```
+
+Hosted keys are reported only as `PRESENT` or `MISSING`. Their presence does
+not establish free eligibility, and the startup workflow makes no hosted
+inference request.

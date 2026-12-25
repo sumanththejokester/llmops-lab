@@ -119,6 +119,12 @@ checkpoint integration and real isolated infrastructure verification scripts.
 
 ## Security and observability — target Phase 5
 
+## Local operations audit — 2026-12-25
+
+| ID | Description | Current behavior | Expected behavior | Root cause | Priority | Dependencies | Acceptance criteria | Required verification | Status | Closure evidence / commit |
+|---|---|---|---|---|---|---|---|---|---|---|
+| OPS-001 | Shared local infrastructure configuration and startup | Application defaults used `llmops_dev`, while the existing PostgreSQL volume was initialized with the Compose-configured development credential; no shared full-profile startup automation existed. | FastAPI, workers, Streamlit and Alembic load one ignored local profile; startup is idempotent, health-gated and preserves volumes/processes outside scope. | Database fallback differed from Compose initialization and terminals had no consistent startup contract. | P1 | Docker Desktop, project virtual environment | Authentication succeeds; Alembic reaches head; PostgreSQL/Qdrant/Redis/Ollama/API/worker/Streamlit status is observable; safe stop preserves data. | Actual Windows PowerShell setup/start/status/stop run, synthetic durable job, migration verification and resource measurement. | RESOLVED | Existing container credential was verified without printing it; normal `llmops` DB upgraded from `0002_phase4b_vector_metadata` to `0007_phase4e_case_results`; scripts under `scripts/`; startup/readiness/synthetic job passed; commit pending. |
+
 ## Closure A runner persistence audit — 2026-12-25
 
 Closure A implementation moved `PERSIST-001` through `PERSIST-006` from

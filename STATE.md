@@ -233,3 +233,20 @@ durability and hosted entitlement remain explicitly open or blocked.
   regression passed `1109 passed, 17 deselected, 2 warnings`.
 - Closure A is accepted only for this bounded runner persistence/recovery
   scope. Broader Phase 4E and Phase 5 requirements remain open or blocked.
+
+### Local infrastructure configuration checkpoint — 2026-12-25
+
+- Root cause: the running PostgreSQL container uses the Compose-initialized
+  `llmops` role/database and its existing configured development password,
+  while application fallback configuration used `llmops_dev`; `.env` had no
+  database URL and the current shell had no `LLMOPS_DATABASE_URL` override.
+- The ignored `.env` now contains the local full-infrastructure profile. No
+  password, hosted key or database volume was reset or committed.
+- The normal `llmops` database was at `0002_phase4b_vector_metadata`; setup
+  upgraded it to `0007_phase4e_case_results`.
+- Added Windows scripts for setup, idempotent start, status and safe stop.
+  Actual startup reached API readiness, worker heartbeat readiness and
+  Streamlit availability. A synthetic durable job completed successfully.
+- Docker memory snapshot: PostgreSQL 217.2 MiB, Qdrant 222.5 MiB, Redis
+  5.2 MiB; existing Graph RAG Neo4j containers were 767.2 MiB, 781.6 MiB and
+  651.6 MiB respectively. No Graph RAG container was modified.
