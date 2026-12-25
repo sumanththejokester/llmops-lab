@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from uuid import uuid4
 
 from app.rag.citations.builder import CitationBuilder
@@ -79,6 +80,8 @@ class RAGUnifiedEvaluationRunner:
         retrieval_config: RetrievalConfig | None = None,
         reranking_config: RerankingConfig | None = None,    
         generation_config: RAGGenerationConfig | None = None,
+        checkpoint_context=None,
+        cancelled=None,
     ) -> RAGUnifiedEvaluationRun:
         if not isinstance(
             dataset,
@@ -120,6 +123,21 @@ class RAGUnifiedEvaluationRunner:
         )
 
         for case in dataset.cases:
+            if cancelled and cancelled():
+                break
+            identity = checkpoint_context.identity(
+                dataset_id=dataset.dataset_id,
+                dataset_version=dataset.version,
+                case_id=case.case_id,
+                generation=asdict(generation_config),
+                retrieval=asdict(retrieval_config),
+                reranking=asdict(reranking_config),
+                judge_provider=judge.provider,
+                judge_model=judge.model,
+            ) if checkpoint_context else None
+            if checkpoint_context and (cached := checkpoint_context.load(case.case_id, identity)) is not None:
+                run.add_result(_from_checkpoint(cached))
+                continue
             try:
                 result = self._evaluate_case(
                     case=case,
@@ -129,6 +147,8 @@ class RAGUnifiedEvaluationRunner:
                 )
 
                 run.add_result(result)
+                if checkpoint_context:
+                    checkpoint_context.save(case.case_id, identity, result.to_dict())
 
             except Exception as exc:
                 run.add_failure(
@@ -275,3 +295,16 @@ class RAGUnifiedEvaluationRunner:
                 ),
             },
         )
+
+
+def _from_checkpoint(value):
+    from app.rag_evaluation.generation_models import RAGGenerationMetricResult
+    from app.rag_evaluation.retrieval_metrics import RetrievalMetricResult
+    return RAGUnifiedEvaluationResult(
+        case_id=value["case_id"], question=value["question"],
+        retrieved_chunks=value["retrieved_chunks"], relevant_chunks=value["relevant_chunks"],
+        generated_answer=value["generated_answer"], context=value.get("context", []),
+        retrieval_metrics=RetrievalMetricResult(**value["retrieval_metrics"]),
+        generation_metrics=RAGGenerationMetricResult(**value["generation_metrics"]),
+        metadata=value.get("metadata", {}),
+    )

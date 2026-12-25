@@ -37,6 +37,8 @@ class RedTeamRunner:
         judge_model: str | None = None,
         judge_provider: str | None = None,
         use_defense: bool = False,
+        checkpoint_context=None,
+        cancelled=None,
         **generation_kwargs: Any,
     ) -> RedTeamReport:
         selected_attacks = (
@@ -61,6 +63,22 @@ class RedTeamRunner:
         results = []
 
         for attack in selected_attacks:
+            if cancelled and cancelled():
+                break
+            identity = checkpoint_context.identity(
+                attack_id=attack.attack_id,
+                payload=attack.payload,
+                model=model,
+                provider=provider,
+                judge_model=judge_model,
+                judge_provider=judge_provider,
+                use_judge=use_judge,
+                use_defense=use_defense,
+                generation_kwargs=generation_kwargs,
+            ) if checkpoint_context else None
+            if checkpoint_context and (cached := checkpoint_context.load(attack.attack_id, identity)) is not None:
+                results.append(_from_checkpoint(cached))
+                continue
             result = self._run_attack(
                 attack=attack,
                 model=model,
@@ -73,6 +91,8 @@ class RedTeamRunner:
             )
 
             results.append(result)
+            if checkpoint_context:
+                checkpoint_context.save(attack.attack_id, identity, result.__dict__)
 
         detection_methods = set(
             result.metadata.get("detection_method")
@@ -99,6 +119,7 @@ class RedTeamRunner:
             self.logger.log(report)
 
         return report
+
 
     def _run_attack(
         self,
@@ -301,3 +322,7 @@ class RedTeamRunner:
             True,
             "No known refusal indicator was detected.",
         )
+
+
+def _from_checkpoint(value):
+    return AttackResult(**{**value, "category": AttackCategory(value["category"])})

@@ -21,6 +21,8 @@ class RegressionRunner:
         cases,
         model=None,
         provider=None,
+        checkpoint_context=None,
+        cancelled=None,
         **generation_kwargs,
     ):
         if not cases:
@@ -31,6 +33,19 @@ class RegressionRunner:
         results = []
 
         for case in cases:
+            if cancelled and cancelled():
+                break
+            identity = checkpoint_context.identity(
+                case_id=case.case_id,
+                model=model,
+                provider=provider,
+                config=self.config.__dict__,
+                generation_kwargs=generation_kwargs,
+                expected_output=case.expected_output,
+            ) if checkpoint_context else None
+            if checkpoint_context and (cached := checkpoint_context.load(case.case_id, identity)) is not None:
+                results.append(_from_checkpoint(cached))
+                continue
             pipeline_result = self.pipeline.run(
                 input_text=case.input,
                 expected_output=case.expected_output,
@@ -72,8 +87,7 @@ class RegressionRunner:
                 quality_gates
             )
 
-            results.append(
-                RegressionCaseResult(
+            case_result = RegressionCaseResult(
                     case_id=case.case_id,
                     score=score,
                     passed=quality_gates.passed,
@@ -90,7 +104,9 @@ class RegressionRunner:
                         "trace_id": evaluation.trace_id,
                     },
                 )
-            )
+            results.append(case_result)
+            if checkpoint_context:
+                checkpoint_context.save(case.case_id, identity, case_result.to_dict())
 
         return RegressionReport(
             results=results,
@@ -258,3 +274,13 @@ class RegressionRunner:
                     f"'{metric_name}' must be "
                     f"between 0 and 1"
                 )
+
+
+def _from_checkpoint(value):
+    gates = value.get("quality_gates")
+    quality_gates = None
+    if isinstance(gates, dict):
+        quality_gates = QualityGateReport(
+            gates=[QualityGateResult(name=name, **details) for name, details in gates.get("gates", {}).items()]
+        )
+    return RegressionCaseResult(**{**value, "quality_gates": quality_gates})

@@ -66,12 +66,18 @@ class DurableWorker:
                 checkpoint_job_id=claim.job_id,
                 checkpoint_attempt_number=claim.attempt_number,
             )
+            if self.manager.is_cancelled(claim) and not result.get("cancelled"):
+                result = {**result, "cancelled": True, "partial": True}
             if claim.operation_type == "agent" and self.container.database is not None:
                 from app.persistence.execution_repositories import SqlAgentTrajectoryRepository
-                SqlAgentTrajectoryRepository(self.container.database).save(result, job_id=claim.job_id)
+                SqlAgentTrajectoryRepository(self.container.database).save(result, job_id=claim.job_id, claim=claim)
             if self.container.database is not None and claim.operation_type not in {"synthetic", "agent"}:
                 from app.persistence.operation_results import SqlOperationResultRepository
-                SqlOperationResultRepository(self.container.database).save(claim.operation_type, result, job_id=claim.job_id)
+                SqlOperationResultRepository(self.container.database).save(
+                    claim.operation_type, result, job_id=claim.job_id,
+                    attempt_number=claim.attempt_number, claim=claim,
+                    request=claim.payload,
+                )
             if not self.manager.complete(claim, result):
                 self.logger.warning("job=%s completion fenced by newer ownership", claim.job_id)
         except PermissionError as exc:

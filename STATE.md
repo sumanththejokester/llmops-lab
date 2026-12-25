@@ -219,3 +219,17 @@ passed with synthetic namespaced resources; Ollama discovery remained
 read-only. Phase 4E is not accepted yet: full runner-by-runner persistence,
 historical Chat/RAG importers, complete dashboard verification, streaming
 durability and hosted entitlement remain explicitly open or blocked.
+
+### Closure A runner persistence checkpoint — 2026-12-25
+
+- Added forward migration `0007_phase4e_case_results` with normalized
+  `operation_result_cases` and unique logical case publication.
+- Suitable allowlisted runner paths now receive shared checkpoint context;
+  adaptive stateful red-team replay remains explicitly restricted.
+- PostgreSQL result publication is owner-fenced and precedes durable job
+  completion. Result APIs read aggregate and case records from PostgreSQL.
+- Isolated PostgreSQL migration and forced independent-worker recovery passed;
+  the recovered benchmark skipped its checkpointed case. Full deterministic
+  regression passed `1109 passed, 17 deselected, 2 warnings`.
+- Closure A is accepted only for this bounded runner persistence/recovery
+  scope. Broader Phase 4E and Phase 5 requirements remain open or blocked.

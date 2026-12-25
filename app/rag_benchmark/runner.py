@@ -41,6 +41,8 @@ class RAGBenchmarkRunner:
         self,
         dataset: RAGEvaluationDataset,
         models: list[RAGBenchmarkModel],
+        checkpoint_context=None,
+        cancelled=None,
     ) -> RAGBenchmarkRun:
         if not isinstance(
             dataset,
@@ -97,10 +99,14 @@ class RAGBenchmarkRunner:
 
         try:
             for model in models:
+                if cancelled and cancelled():
+                    break
                 try:
                     result = self._run_model(
                         dataset=dataset,
                         model=model,
+                        checkpoint_context=checkpoint_context,
+                        cancelled=cancelled,
                     )
     
                     benchmark_run.add_result(
@@ -195,6 +201,8 @@ class RAGBenchmarkRunner:
         self,
         dataset: RAGEvaluationDataset,
         model: RAGBenchmarkModel,
+        checkpoint_context=None,
+        cancelled=None,
     ) -> RAGBenchmarkModelResult:
         evaluation_runner = (
             self._evaluation_runner_factory(model)
@@ -213,10 +221,12 @@ class RAGBenchmarkRunner:
             think=False,
         )
 
-        evaluation_run = evaluation_runner.run(
-            dataset,
-            generation_config=generation_config,
-        )
+        run_kwargs = {"generation_config": generation_config}
+        if checkpoint_context is not None:
+            run_kwargs["checkpoint_context"] = checkpoint_context
+        if cancelled is not None:
+            run_kwargs["cancelled"] = cancelled
+        evaluation_run = evaluation_runner.run(dataset, **run_kwargs)
 
         summary = evaluation_run.summary()
         

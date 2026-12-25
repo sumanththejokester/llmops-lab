@@ -36,10 +36,9 @@ def main() -> int:
     from importlib import reload
     reload(config_module)
     alembic_config = Config("alembic.ini")
-    command.upgrade(alembic_config, "head")
-
     from app.persistence.database import Database
-    from app.persistence.models import JobAttemptRow, JobRow, TraceEventRow, TraceRow
+    from app.persistence.models import JobAttemptRow, JobRow, OperationResultCaseRow, OperationResultRow, TraceEventRow, TraceRow
+    command.upgrade(alembic_config, "0003_phase4d_durable_jobs")
     database = Database(config_module.settings)
     now = datetime.now(timezone.utc)
     job_id = f"phase4e-{uuid4().hex}"
@@ -47,25 +46,39 @@ def main() -> int:
         session.add(JobRow(job_id=job_id, operation_type="synthetic", payload_schema_version=1,
                            payload={"steps": 1}, status="succeeded", priority=0, created_at=now,
                            available_at=now, completed_at=now, attempt_count=1, max_attempts=1,
-                           ownership_generation=1, progress=1.0, progress_metadata={}, result={"ok": True}))
+                           ownership_generation=1, progress=1.0, progress_metadata={}, result={"phase4d": True}))
         session.flush()
         session.add(JobAttemptRow(job_id=job_id, attempt_number=1, worker_id="phase4e",
                                   ownership_token="token", ownership_generation=1, started_at=now,
-                                  ended_at=now, status="succeeded", metadata_json={}))
+                                  ended_at=now, status="succeeded", metadata_json={"phase": "4D"}))
+    database.close()
+    command.upgrade(alembic_config, "head")
+    database = Database(config_module.settings)
+    now = datetime.now(timezone.utc)
+    with database.session() as session:
         session.add(TraceRow(trace_id="phase4e-trace", run_id=None, name="acceptance",
                              status="success", started_at=now, ended_at=now, duration_ms=1.0,
                              metadata_json={"provider": "ollama"}))
         session.flush()
         session.add(TraceEventRow(event_id="phase4e-event", trace_id="phase4e-trace", sequence=0,
                                   name="completed", timestamp=now, metadata_json={}))
+        session.add(OperationResultRow(result_id="phase4e-result", operation_type="benchmark", job_id=job_id,
+                                       status="succeeded", metrics={"aggregate_score": 1.0}, result_json={"ok": True},
+                                       started_at=now, ended_at=now))
+        session.flush()
+        session.add(OperationResultCaseRow(case_result_id="phase4e-case-result", result_id="phase4e-result", job_id=job_id,
+                                           operation_type="benchmark", case_id="fake/case-1", status="completed",
+                                           attempt_number=1, metrics={"score": 1.0}, result_json={"case_id": "case-1"},
+                                           started_at=now, ended_at=now))
     with database.session() as session:
         assert session.scalar(select(JobRow.job_id).where(JobRow.job_id == job_id)) == job_id
         assert session.scalar(select(TraceEventRow.event_id).where(TraceEventRow.trace_id == "phase4e-trace")) == "phase4e-event"
         assert session.scalar(text("SELECT COUNT(*) FROM alembic_version")) == 1
-        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0006_phase4e_operation_results"
+        assert session.scalar(text("SELECT version_num FROM alembic_version")) == "0007_phase4e_case_results"
+        assert session.scalar(text("SELECT COUNT(*) FROM operation_result_cases")) == 1
     database.close()
     print(f"isolated_database={database_name}")
-    print("migration=0006_phase4e_operation_results")
+    print("migration=0007_phase4e_case_results")
     print("phase4d_records=preserved")
     print("foreign_keys_indexes_transactions=verified")
     return 0

@@ -362,12 +362,29 @@ bounded and does not blindly repeat side-effecting agent tools.
 
 **Checkpointing and partial work.** The Phase 4D schema supports progress and
 event metadata, and the synthetic verification operation reports progress.
-Existing batch runners are dispatched through the allowlisted registry, but
-full per-case durable checkpoint reuse for every evaluation, benchmark,
-experiment and red-team runner is not claimed. A future checkpoint record
-should include operation/configuration fingerprint, dataset identity and
-completed case IDs. Reusing a checkpoint whose model, dataset hash or config
-differs would silently corrupt benchmark meaning.
+Existing batch runners are dispatched through the allowlisted registry and
+suitable runners now use a durable per-case checkpoint. A checkpoint includes
+an operation/configuration fingerprint, dataset identity, model roles and
+completed case result. Reusing a checkpoint whose model, dataset hash or config
+differs would silently corrupt benchmark meaning, so incompatible fingerprints
+are rejected. Adaptive red-team loops remain restricted to safe boundaries
+because their complete mutable state is not reconstructible.
+
+**Closure A ownership fencing and publication.** PostgreSQL lease ownership is
+a capability tuple `(worker_id, token, generation)`. Result and trajectory
+writes lock the job and reject stale tuples, while unique result/case keys make
+replayed publication idempotent. Inference is outside the transaction to avoid
+holding locks during model or network work; therefore provider execution and
+database commit are not one atomic transaction. The guarantee is that stale
+workers cannot overwrite authoritative rows, not exactly-once provider calls.
+
+**Durable completion ordering.** A worker publishes the domain result before
+calling the job completion transition. If it crashes before publication, lease
+recovery retries the operation; if it crashes after a case checkpoint, the next
+attempt loads that compatible case and computes only the remaining cases.
+Cancellation is checked at case boundaries and completed cases remain
+queryable. A provider call already in flight is not claimed to have terminated
+merely because a client disconnected.
 
 **Cancellation and backpressure.** Cancellation is a durable request. Queued
 and retry-waiting jobs become cancelled immediately; running jobs observe

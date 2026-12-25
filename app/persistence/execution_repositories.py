@@ -13,11 +13,14 @@ from app.persistence.models import AgentExecutionRow, AgentStepRow, CaseCheckpoi
 class SqlAgentTrajectoryRepository:
     def __init__(self, database): self.database = database
 
-    def save(self, result: dict[str, Any], *, job_id: str | None = None) -> None:
+    def save(self, result: dict[str, Any], *, job_id: str | None = None, claim=None) -> None:
         execution_id = result.get("run_id") or result.get("metadata", {}).get("agent_run_id")
         if not execution_id: raise ValueError("agent result requires run_id")
         now = datetime.now(timezone.utc)
         with self.database.session() as session:
+            if claim is not None:
+                from app.persistence.operation_results import _assert_owner
+                _assert_owner(session, claim)
             row = session.get(AgentExecutionRow, execution_id)
             if row is None:
                 row = AgentExecutionRow(execution_id=execution_id, job_id=job_id, trace_id=result.get("trace_id"), input_text=str(result.get("input_text", "")), started_at=now)

@@ -31,6 +31,8 @@ class BenchmarkRunner:
         checkpoint_repository=None,
         checkpoint_job_id: str | None = None,
         checkpoint_attempt_number: int = 1,
+        checkpoint_context=None,
+        cancelled=None,
     ) -> BenchmarkResult:
         if not models:
             raise ValueError(
@@ -83,7 +85,11 @@ class BenchmarkRunner:
 
         try:
             for benchmark_model in models:
+                if cancelled and cancelled():
+                    break
                 for index, example in enumerate(dataset.examples):
+                    if cancelled and cancelled():
+                        break
                     case_id = (
                         example.metadata.get("case_id")
                         or f"case-{index + 1}"
@@ -97,13 +103,16 @@ class BenchmarkRunner:
                         "generation_kwargs": benchmark_model.generation_kwargs,
                         "threshold": threshold,
                     }
-                    if checkpoint_repository is not None and checkpoint_job_id:
-                        cached = checkpoint_repository.get_compatible(
-                            checkpoint_job_id, "benchmark", case_id, checkpoint_identity
-                        )
-                        if cached is not None:
-                            results.append(BenchmarkCaseResult(**cached))
-                            continue
+                    if checkpoint_context is not None:
+                        checkpoint_identity = checkpoint_context.identity(**checkpoint_identity)
+                        cached = checkpoint_context.load(case_id, checkpoint_identity)
+                    elif checkpoint_repository is not None and checkpoint_job_id:
+                        cached = checkpoint_repository.get_compatible(checkpoint_job_id, "benchmark", case_id, checkpoint_identity)
+                    else:
+                        cached = None
+                    if cached is not None:
+                        results.append(BenchmarkCaseResult(**cached))
+                        continue
 
                     try:
                         pipeline_result = self.pipeline.run(
@@ -161,7 +170,9 @@ class BenchmarkRunner:
                             status="completed",
                         )
                     results.append(case_result)
-                    if checkpoint_repository is not None and checkpoint_job_id:
+                    if checkpoint_context is not None:
+                        checkpoint_context.save(case_id, checkpoint_identity, case_result.__dict__)
+                    elif checkpoint_repository is not None and checkpoint_job_id:
                         checkpoint_repository.put(
                             checkpoint_job_id, "benchmark", case_id,
                             checkpoint_identity, case_result.__dict__, checkpoint_attempt_number

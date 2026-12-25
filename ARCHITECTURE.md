@@ -357,3 +357,23 @@ the allowlisted operation registry. Each case fingerprint includes dataset
 identity/hash, model/provider, generation configuration and threshold. A
 compatible completed case is reused; incompatible cases are recomputed. This
 is per-case recovery, not arbitrary provider-call continuation.
+
+### Closure A operation result publication
+
+Durable operations publish one deterministic `operation_results` row per
+`(job_id, operation_type)` and normalized `operation_result_cases` rows per
+logical case. Case rows retain provider/model roles, attempt, run/trace
+references, metrics, failure classification and bounded result JSON. The
+unique `(result_id, case_id)` constraint makes replayed publication idempotent.
+The checkpoint repository fingerprints a canonical identity containing job,
+operation, dataset/configuration and model roles; a cached case is reused only
+when the fingerprint matches.
+
+Workers claim and renew a PostgreSQL lease, execute outside a transaction, then
+fence result/trajectory writes by worker ID, ownership token and generation.
+Domain persistence precedes job completion. A crash after a case checkpoint
+commits leaves the job recoverable; the next attempt reuses that case and
+executes only compatible missing cases. This is database publication fencing,
+not exactly-once external provider execution. Adaptive red-team loops do not
+claim arbitrary mid-loop recovery because their complete mutable state and
+side effects cannot be reconstructed safely.

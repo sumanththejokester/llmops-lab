@@ -1868,3 +1868,13 @@ FastAPI; `embedded` preserves local mode and API failures do not silently
 reroute to embedded inference. Vector repair is dry-run by default and needs
 exact document-scope confirmation. Deterministic checkpoint: **1104 passed,
 17 deselected, 2 warnings**.
+
+Closure A runner persistence adds `operation_result_cases`, shared checkpoint
+identity across suitable evaluation/benchmark/experiment/regression/red-team
+paths, owner-fenced worker publication and bounded result APIs:
+`GET /api/v1/results`, `GET /api/v1/results/{result_id}` and
+`GET /api/v1/jobs/{job_id}/results`. An isolated PostgreSQL verifier recovered
+a benchmark after forced worker termination and reused the committed case.
+The current deterministic result is **1109 passed, 17 deselected, 2 warnings**;
+provider interruption and exactly-once external inference remain explicitly
+unsupported.

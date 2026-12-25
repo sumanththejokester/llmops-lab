@@ -49,3 +49,38 @@ complete dashboard browser regression, and exactly-once cross-store publication
 remain Phase 4E technical debt and must not be closed by documentation alone.
 
 Phase 5 was not started.
+
+## Closure A — runner persistence and checkpoint recovery
+
+Audit checkpoint: `0fb1ed2dcffdb2f72d371229530eb27cab342c46`.
+
+| Runner family | Persistence path | Checkpoint policy | Evidence | Status |
+|---|---|---|---|---|
+| Deterministic/semantic/LLM evaluation | Operation registry -> `SqlOperationResultRepository` aggregate and case rows | Evaluation case identity; compatible reuse | Focused runner/API tests; PostgreSQL publication contract | Implemented; real restart coverage pending |
+| Judge calibration | Shared operation result publication | Case identity includes judge/configuration | Focused calibration tests | Implemented; real restart coverage pending |
+| RAG evaluation/benchmark | Shared operation result publication | Dataset/retrieval/generation/judge identity | Focused RAG runner tests | Implemented; real restart coverage pending |
+| Standard/multi-model benchmark | Shared operation result publication | Dataset hash, provider/model, generation config and threshold | Isolated PostgreSQL worker verifier with forced termination | Verified |
+| Prompt experiment | Shared operation result publication | Variant and case identity includes rendered prompt/config | Focused experiment tests | Implemented; real restart coverage pending |
+| Regression | Shared operation result publication | Case/model/config/expected-output identity | Focused regression tests | Implemented; real restart coverage pending |
+| Static red team | Shared operation result publication | Attack/model/judge/defense configuration identity | Focused red-team tests | Implemented; real restart coverage pending |
+| Adaptive red team | Shared operation result publication | No unsafe mid-loop replay; stateful loop remains non-checkpointed | Explicit registry policy | Provider/state dependent limitation |
+| Agent trajectory evaluation | Shared result/trajectory repositories where applicable | Safe case boundaries only; side-effect replay not automatic | Repository and deterministic agent tests | Implemented with recovery limitation |
+
+### Closure A infrastructure evidence
+
+- Alembic `0007_phase4e_case_results` upgraded an isolated PostgreSQL database
+  from `0003_phase4d_durable_jobs` through head, preserving synthetic Phase 4D
+  job/attempt rows and verifying foreign keys, indexes and transactions.
+- An independent Windows worker process claimed a synthetic benchmark, was
+  forcibly terminated immediately after the first checkpoint (`exit=42`), the
+  expired lease was recovered, and a second worker completed the job. The
+  final database contained two checkpoints, two case rows and one aggregate;
+  the recovery process inferred only the remaining case.
+- Deterministic suite: `1109 passed, 17 deselected, 2 warnings in 111.58s`.
+  Focused runner/API suite: `94 passed, 2 warnings in 19.58s`; result and
+  operation repository tests: `4 passed, 2 warnings in 19.90s`.
+
+Closure A is accepted for the bounded runner persistence/checkpoint scope with
+the limitations above. It does not accept the broader Phase 4E dashboard,
+historical-import, hosted-entitlement, streaming-interruption or Phase 5
+security requirements.

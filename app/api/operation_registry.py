@@ -33,6 +33,7 @@ from app.rag_evaluation.models import RAGEvaluationCase, RAGEvaluationDataset
 from app.rag_evaluation.unified_runner import RAGUnifiedEvaluationRunner
 from app.evaluation.calibration.models import CalibrationCase
 from app.evaluation.calibration.runner import JudgeCalibrationRunner
+from app.persistence.checkpoints import CaseCheckpointContext
 
 
 SUPPORTED_OPERATIONS = frozenset({
@@ -63,6 +64,12 @@ def _pipeline(container):
 def execute_operation(operation_type: str, payload: dict[str, Any], container, progress=None, cancelled=None, *, checkpoint_repository=None, checkpoint_job_id: str | None = None, checkpoint_attempt_number: int = 1) -> dict[str, Any]:
     if operation_type not in SUPPORTED_OPERATIONS:
         raise ValueError(f"Unsupported durable operation: {operation_type}")
+    checkpoint_context = None
+    if checkpoint_repository is not None and checkpoint_job_id:
+        checkpoint_context = CaseCheckpointContext(
+            checkpoint_repository, checkpoint_job_id, operation_type,
+            checkpoint_attempt_number, cancelled=cancelled,
+        )
     if operation_type == "synthetic":
         import time
         steps = int(payload.get("steps", 1))
@@ -80,10 +87,17 @@ def execute_operation(operation_type: str, payload: dict[str, Any], container, p
         return {"completed_steps": steps, "value": payload.get("value")}
     if operation_type == "evaluation":
         request = EvaluationRequest.model_validate(payload)
+        case_id = str(payload.get("case_id") or "evaluation")
+        identity = checkpoint_context.identity(payload=payload) if checkpoint_context else None
+        if checkpoint_context and (cached := checkpoint_context.load(case_id, identity)) is not None:
+            return cached
         pipeline = _pipeline(container)
         result = pipeline.run(input_text=request.input_text, expected_output=request.expected_output, model=request.model, provider=request.provider, threshold=request.threshold, **request.options)
         report = result.evaluation.report
-        return {"evaluation_id": result.evaluation.evaluation_id, "passed": report.passed, "aggregate_score": report.aggregate_score, "run_id": result.evaluation.run_id, "trace_id": result.evaluation.trace_id}
+        response = {"case_id": case_id, "evaluation_id": result.evaluation.evaluation_id, "passed": report.passed, "aggregate_score": report.aggregate_score, "run_id": result.evaluation.run_id, "trace_id": result.evaluation.trace_id}
+        if checkpoint_context:
+            checkpoint_context.save(case_id, identity, response)
+        return response
     if operation_type == "benchmark":
         request = BenchmarkRequest.model_validate(payload)
         dataset = container.dataset_registry.load(request.dataset_name, request.dataset_version)
@@ -93,6 +107,8 @@ def execute_operation(operation_type: str, payload: dict[str, Any], container, p
             checkpoint_repository=checkpoint_repository,
             checkpoint_job_id=checkpoint_job_id,
             checkpoint_attempt_number=checkpoint_attempt_number,
+            checkpoint_context=checkpoint_context,
+            cancelled=cancelled,
         )
         return {"benchmark_id": result.benchmark_id, "result": _plain(result)}
     if operation_type in {"rag_benchmark", "rag_evaluation"}:
@@ -103,27 +119,27 @@ def execute_operation(operation_type: str, payload: dict[str, Any], container, p
         pipeline = build_rag_benchmark_pipeline(chunks, judge_provider=request.judge.provider, judge_model=request.judge.model, gateway=container.gateway)
         if operation_type == "rag_benchmark":
             models = [RAGBenchmarkModel(provider=item.provider, model=item.model) for item in request.models]
-            result = RAGBenchmarkRunner(RAGBenchmarkEvaluationFactory(pipeline).create).run(dataset, models)
+            result = RAGBenchmarkRunner(RAGBenchmarkEvaluationFactory(pipeline).create).run(dataset, models, checkpoint_context=checkpoint_context, cancelled=cancelled)
             return {"benchmark_id": result.benchmark_id, "result": _plain(result)}
         from app.rag.generation.models import RAGGenerationConfig
         runner = RAGUnifiedEvaluationRunner(pipeline.retrieval_pipeline, pipeline.context_builder, pipeline.citation_builder, pipeline.prompt_builder, pipeline.generation_service, pipeline.generation_evaluator)
-        result = runner.run(dataset, generation_config=RAGGenerationConfig(provider=request.models[0].provider, model=request.models[0].model))
+        result = runner.run(dataset, generation_config=RAGGenerationConfig(provider=request.models[0].provider, model=request.models[0].model), checkpoint_context=checkpoint_context, cancelled=cancelled)
         return {"result": _plain(result)}
     if operation_type == "judge_calibration":
         cases = [CalibrationCase(**item) for item in payload.get("cases", [])]
         evaluator = __import__("app.evaluation.judge.evaluator", fromlist=["LLMJudgeEvaluator"]).LLMJudgeEvaluator(container.gateway, model=payload.get("judge_model"), provider=payload.get("judge_provider"))
-        return {"result": _plain(JudgeCalibrationRunner(evaluator, float(payload.get("tolerance", 0.1))).run(cases))}
+        return {"result": _plain(JudgeCalibrationRunner(evaluator, float(payload.get("tolerance", 0.1))).run(cases, checkpoint_context=checkpoint_context, cancelled=cancelled))}
     if operation_type == "experiment":
         request = ExperimentRequest.model_validate(payload)
         dataset = container.dataset_registry.load(request.dataset_name, request.dataset_version)
         variants = [PromptVariant(name=item["name"], template=item["template"], metadata=item.get("metadata", {})) for item in request.variants]
-        result = PromptExperimentRunner(_pipeline(container)).run(dataset, variants, request.model.model, request.model.provider, request.threshold)
+        result = PromptExperimentRunner(_pipeline(container)).run(dataset, variants, request.model.model, request.model.provider, request.threshold, checkpoint_context=checkpoint_context, cancelled=cancelled)
         return {"experiment_id": result.experiment_id, "result": _plain(result)}
     if operation_type == "regression":
         request = RegressionRequest.model_validate(payload)
         cases = [RegressionCase(item.case_id, item.input, item.expected_output, item.baseline_score) for item in request.cases]
         config = RegressionConfig(request.minimum_score, request.maximum_allowed_drop, request.metric_thresholds)
-        result = RegressionRunner(_pipeline(container), config).run(cases, model=request.model.model, provider=request.model.provider, **request.model.options.model_dump(exclude_none=True))
+        result = RegressionRunner(_pipeline(container), config).run(cases, model=request.model.model, provider=request.model.provider, checkpoint_context=checkpoint_context, cancelled=cancelled, **request.model.options.model_dump(exclude_none=True))
         return {"result": _plain(result)}
     if operation_type in {"redteam", "adaptive_redteam"}:
         request = RedTeamRequest.model_validate(payload)
@@ -137,7 +153,7 @@ def execute_operation(operation_type: str, payload: dict[str, Any], container, p
             from app.redteam.adaptive.loop_models import AdaptiveLoopConfig
             service = __import__("app.redteam.adaptive.service", fromlist=["AdaptiveAttackService"]).AdaptiveAttackService(AdaptiveAttackGenerator(container.gateway), AttackRegistry())
             return {"result": _plain(AdaptiveRedTeamLoop(service, runner, AdaptiveLoopConfig(request.max_iterations, request.attacks_per_iteration)).run(model=request.model.model, provider=request.model.provider, use_judge=request.use_judge, judge_model=request.judge.model if request.judge else None, judge_provider=request.judge.provider if request.judge else None, use_defense=request.use_defense))}
-        result = runner.run(attacks=attacks, model=request.model.model, provider=request.model.provider, use_judge=request.use_judge, judge_model=request.judge.model if request.judge else None, judge_provider=request.judge.provider if request.judge else None, use_defense=request.use_defense)
+        result = runner.run(attacks=attacks, model=request.model.model, provider=request.model.provider, use_judge=request.use_judge, judge_model=request.judge.model if request.judge else None, judge_provider=request.judge.provider if request.judge else None, use_defense=request.use_defense, checkpoint_context=checkpoint_context, cancelled=cancelled)
         return {"result": _plain(result)}
     if operation_type == "agent":
         from app.api.routes.agents import AgentRunRequest

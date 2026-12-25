@@ -56,11 +56,24 @@ class JudgeCalibrationRunner:
     def run(
         self,
         cases: list[CalibrationCase],
+        checkpoint_context=None,
+        cancelled=None,
     ) -> CalibrationReport:
 
         results: list[CalibrationResult] = []
 
         for case in cases:
+            if cancelled and cancelled():
+                break
+            identity = checkpoint_context.identity(
+                case_id=case.case_id,
+                expected_score=case.expected_score,
+                input_text=case.input_text,
+                output=case.output,
+            ) if checkpoint_context else None
+            if checkpoint_context and (cached := checkpoint_context.load(case.case_id, identity)) is not None:
+                results.append(CalibrationResult(**cached))
+                continue
             metric_result = self.evaluator.evaluate(
                 input_text=case.input_text,
                 output=case.output,
@@ -78,8 +91,7 @@ class JudgeCalibrationRunner:
                 <= self.tolerance
             )
 
-            results.append(
-                CalibrationResult(
+            case_result = CalibrationResult(
                     case_id=case.case_id,
                     expected_score=case.expected_score,
                     actual_score=actual_score,
@@ -87,7 +99,9 @@ class JudgeCalibrationRunner:
                     passed=passed,
                     metadata=metric_result.metadata,
                 )
-            )
+            results.append(case_result)
+            if checkpoint_context:
+                checkpoint_context.save(case.case_id, identity, case_result.__dict__)
 
         mean_absolute_error = (
             sum(

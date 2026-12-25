@@ -28,6 +28,8 @@ class PromptExperimentRunner:
         model: str,
         provider: str = "ollama",
         threshold: float = 0.0,
+        checkpoint_context=None,
+        cancelled=None,
     ) -> PromptExperimentResult:
 
         if not prompt_variants:
@@ -90,6 +92,8 @@ class PromptExperimentRunner:
                 for index, example in enumerate(
                     dataset.examples
                 ):
+                    if cancelled and cancelled():
+                        break
                     case_id = (
                         example.metadata.get("case_id")
                         or f"case-{index + 1}"
@@ -98,6 +102,19 @@ class PromptExperimentRunner:
                     rendered_prompt = variant.render(
                         example.input
                     )
+                    checkpoint_case_id = f"{variant.name}:{case_id}"
+                    identity = checkpoint_context.identity(
+                        dataset=dataset.name,
+                        dataset_version=dataset.version,
+                        model=model,
+                        provider=provider,
+                        prompt_variant=variant.name,
+                        prompt=rendered_prompt,
+                        threshold=threshold,
+                    ) if checkpoint_context else None
+                    if checkpoint_context and (cached := checkpoint_context.load(checkpoint_case_id, identity)) is not None:
+                        results.append(PromptCaseResult(**cached))
+                        continue
 
                     pipeline_result = self.pipeline.run(
                         input_text=rendered_prompt,
@@ -113,8 +130,7 @@ class PromptExperimentRunner:
                     evaluation = pipeline_result.evaluation
                     report = evaluation.report
 
-                    results.append(
-                        PromptCaseResult(
+                    case_result = PromptCaseResult(
                             case_id=case_id,
                             prompt_variant=variant.name,
                             output=generation.text,
@@ -132,7 +148,9 @@ class PromptExperimentRunner:
                                 "dataset_version": dataset.version,
                             },
                         )
-                    )
+                    results.append(case_result)
+                    if checkpoint_context:
+                        checkpoint_context.save(checkpoint_case_id, identity, case_result.__dict__)
 
             result = PromptExperimentResult(
                 experiment_id=generate_experiment_id(),

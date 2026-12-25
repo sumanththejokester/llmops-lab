@@ -312,6 +312,36 @@ class OperationResultRow(Base):
     __table_args__ = (Index("ix_operation_results_type_started", "operation_type", "started_at"),)
 
 
+class OperationResultCaseRow(Base):
+    """Recoverable, normalized case outcome belonging to an operation result."""
+    __tablename__ = "operation_result_cases"
+    case_result_id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    result_id: Mapped[str] = mapped_column(ForeignKey("operation_results.result_id", ondelete="CASCADE"), nullable=False)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.job_id", ondelete="SET NULL"), index=True)
+    operation_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    case_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    target_provider: Mapped[str | None] = mapped_column(String(80))
+    target_model: Mapped[str | None] = mapped_column(String(200))
+    judge_provider: Mapped[str | None] = mapped_column(String(80))
+    judge_model: Mapped[str | None] = mapped_column(String(200))
+    attacker_provider: Mapped[str | None] = mapped_column(String(80))
+    attacker_model: Mapped[str | None] = mapped_column(String(200))
+    run_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    trace_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
+    failure_classification: Mapped[str | None] = mapped_column(String(64))
+    result_json: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        UniqueConstraint("result_id", "case_id", name="uq_operation_result_case"),
+        Index("ix_operation_result_cases_result", "result_id", "case_id"),
+        Index("ix_operation_result_cases_job", "job_id", "operation_type", "case_id"),
+    )
+
+
 class DocumentRow(Base):
     __tablename__ = "rag_documents"
     document_id: Mapped[str] = mapped_column(String(128), primary_key=True)

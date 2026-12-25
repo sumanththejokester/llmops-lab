@@ -119,6 +119,29 @@ checkpoint integration and real isolated infrastructure verification scripts.
 
 ## Security and observability — target Phase 5
 
+## Closure A runner persistence audit — 2026-12-25
+
+Closure A implementation moved `PERSIST-001` through `PERSIST-006` from
+unstarted work to active, evidence-backed implementation. Their table rows
+remain intentionally non-resolved because the real PostgreSQL restart gate was
+executed end-to-end for the benchmark family, while every other runner family
+has deterministic integration coverage but not an independent real-provider
+execution. The shared `SqlOperationResultRepository` and normalized
+`operation_result_cases` table now provide the common publication contract.
+
+`PERSIST-012` also has partial evidence: result and trajectory publication is
+fenced by job ownership, result IDs are deterministic per job/operation, and
+case rows are unique by logical result/case. The isolated forced-worker test
+recovered a benchmark after the first checkpoint and verified that the already
+completed case was not inferred again. This does not close all multi-worker
+consistency requirements, especially cross-store publication and load testing.
+
+`DUR-007`, `DUR-008`, and `DUR-009` remain `IN_PROGRESS`. Cancellation is
+cooperative and partial results are preserved; provider interruption and safe
+replay of side-effecting agent steps are not claimed. Agent trajectory
+persistence is owner-fenced, but Closure A's forced termination evidence is
+for the checkpointable benchmark operation, not arbitrary agent continuation.
+
 | ID | Description | Current behavior | Expected behavior | Root cause | Priority | Dependencies | Acceptance criteria | Required verification | Status | Closure evidence / commit |
 |---|---|---|---|---|---|---|---|---|---|---|
 | SEC-001 | Authentication | API is intended for loopback and has no user authentication. | Requests require authenticated principals. | Security was explicitly out of Phase 4 scope. | P0 | Identity provider, deployment model | Unauthorized requests are rejected and identity is audited. | Security integration tests. | DEFERRED | — |

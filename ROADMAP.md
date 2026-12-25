@@ -170,3 +170,20 @@ reuse is connected to the durable worker operation path, and incomplete RAG
 index generations are rejected before retrieval. The phase remains partial
 until the acceptance matrix in `PHASE4E_ACCEPTANCE.md` is closed with runner,
 dashboard and historical-import evidence. Phase 5 has not started.
+
+### Phase 4E Closure A — runner persistence and checkpoint recovery
+
+- [x] Added `0007_phase4e_case_results` and verified upgrade from `0003` in an
+  isolated PostgreSQL database with preserved Phase 4D records.
+- [x] Integrated shared per-case checkpoint context into evaluations,
+  calibration, RAG evaluation/benchmarks, experiments, regression and static
+  red-team runners; adaptive stateful replay remains explicitly restricted.
+- [x] Fenced result and trajectory publication by durable worker ownership;
+  completion is attempted only after domain persistence.
+- [x] Added bounded result retrieval APIs for aggregate and case records.
+- [x] Verified forced independent-worker termination and recovery with a
+  deterministic benchmark: completed case reuse, remaining-case execution,
+  duplicate prevention and aggregate reconstruction all passed.
+- [ ] Real PostgreSQL execution/restart evidence for every non-benchmark runner,
+  safe agent step recovery and exactly-once external provider execution remain
+  limitations and are not silently marked complete.

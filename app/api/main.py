@@ -28,6 +28,7 @@ from app.api.routes import (
     rag,
     routing,
     operations,
+    results,
 )
 from app.models.errors import ProviderError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -84,6 +85,7 @@ def create_app(container: ApplicationContainer | None = None) -> FastAPI:
     app.include_router(rag.router)
     app.include_router(jobs.router)
     app.include_router(observability.router)
+    app.include_router(results.router)
 
     return app
 
