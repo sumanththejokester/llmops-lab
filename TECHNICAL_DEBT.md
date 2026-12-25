@@ -106,6 +106,8 @@ provider account evidence; `PERF-008` remains blocked by the reproduced GPU
 runtime failure. No hosted inference, billing action or driver change was
 performed. Phase 5/6/7/8 issues remain deferred under their registered scope.
 
+Implementation evidence commit: `a62138e` (pushed to `origin/master`).
+
 ## Security and observability — target Phase 5
 
 | ID | Description | Current behavior | Expected behavior | Root cause | Priority | Dependencies | Acceptance criteria | Required verification | Status | Closure evidence / commit |
