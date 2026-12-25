@@ -102,3 +102,31 @@ At each checkpoint: goal, changed paths, test command/result, actual metrics, li
 - [x] API-backed RAG Chat dashboard upload/query path and readiness checks without silent backend fallback.
 - [x] Deterministic adapter/repository tests and real isolated PostgreSQL/Qdrant integration tests.
 - [ ] Distributed workers, atomic cross-store commit protocol, durable jobs, vector quantization and Phase 4C capabilities remain out of scope.
+
+## Phase 4C entry governance
+
+- [ ] Before Phase 4C implementation, review every `DIST-*` issue in [TECHNICAL_DEBT.md](./TECHNICAL_DEBT.md), confirm dependencies and record any changed status.
+- [ ] Phase 4C must update the register at closure with implementation and integration evidence; no distributed capability is complete from mocks alone.
+- [ ] Phase 4C must not silently absorb Phase 4D/4E/5/6/7/8 work. New scope must be registered with a target phase and deferral reason.
+
+## Phase 4E — complete functional integration and persistence closure
+
+Phase 4E is the planned closure phase for the product's functional integration
+and durable application metadata. It is broader than Phase 4B vector
+persistence and must close or explicitly block the dashboard, result-storage,
+reconciliation, API-mode, agent-runtime and multi-worker integration gaps before
+the platform can claim functional completion.
+
+Acceptance gates for Phase 4E:
+
+- [ ] Dashboard and model integration issues `DASH-*` are resolved or have explicit external blockers.
+- [ ] Evaluation, benchmark, experiment, regression, red-team, agent and trace persistence issues `PERSIST-*` are resolved or explicitly deferred with evidence.
+- [ ] PostgreSQL/Qdrant reconciliation has controlled, auditable repair behavior.
+- [ ] API-backed dashboard integration and regression tests cover all supported pages.
+- [ ] Model/provider enablement reasons and free-only eligibility evidence are visible and truthful.
+- [ ] Multi-worker consistency gaps have documented guarantees and verification results.
+- [ ] `TECHNICAL_DEBT.md` receives a closure audit before Phase 4E acceptance.
+
+Phase 4E does not automatically include Phase 5 security hardening, Phase 6
+deployment/DR, Phase 7 performance research or Phase 8 final acceptance. Those
+issues remain registered with their assigned targets.

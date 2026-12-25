@@ -3,6 +3,16 @@
 ## Mission and context loading
 Build a local-first, provider-neutral LLM operations platform, not just a chatbot. Owner: Sumanth Badugu. Read `STATE.md` first for the active checkpoint, then the relevant section of `ARCHITECTURE.md`. Consult `ROADMAP.md` for scope and `LEARNING.md` only when theory or interview preparation is requested. The actual working tree and test output take precedence over these historical documents. Do not load every file or entire logs unnecessarily.
 
+At the beginning of every phase, inspect `TECHNICAL_DEBT.md` for unresolved
+issues assigned to that phase. At the end of every phase, update the register
+using actual implementation and verification evidence. Every incomplete feature,
+deferred milestone, known bug, integration gap, security restriction, external
+blocker and unverified capability must have a unique issue ID, current and
+expected behavior, root cause when known, priority, target phase, dependencies,
+acceptance criteria, required verification, status and closure evidence. Do not
+silently defer issues; deferrals require a reason and a new target phase. Do not
+mark issues resolved merely because documentation or mocked tests exist.
+
 ## Collaboration contract
 - Default to hands-on implementation, one small concrete action at a time. In interactive guidance, give one PowerShell command or one precise file edit, then wait for output. Avoid repeated inspection of files already available to you.
 - In Codex, inspect the local repository directly; do not ask the owner to paste files you can read. Keep changes narrowly scoped to the agreed step; report changed paths, rationale, tests and blockers. Do not commit, push, install dependencies, or use paid services without authorization.
