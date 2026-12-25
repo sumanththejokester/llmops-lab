@@ -244,3 +244,60 @@ Unique `(name, version)` is the final concurrency defense for dataset versions. 
 **Hybrid retrieval.** BM25 combines term frequency, inverse document frequency and length normalization, complementing dense semantic similarity. Reciprocal-rank fusion combines rank `r` as `1/(k+r)` across result lists, with the existing default `k=60`; reranking then scores query/chunk pairs. Qdrant replaces only dense lookup. Conversation/document filters are applied before ranking so one conversation cannot retrieve another document's chunks.
 
 **What Phase 4B does not implement.** Existing RAG evaluation and benchmark runners remain compatible with the retrieval service, but result artifacts were not moved into a new vector-specific store. There is no sparse Qdrant/BM25 index, distributed ingestion queue, transactional dual write, multi-tenant authorization, vector backup policy or Qdrant Cloud. Large files remain local controlled artifacts; only selected metadata and vectors are persistent.
+
+## 22. Redis coordination and cache consistency in Phase 4C
+
+**Redis and atomic operations.** Redis is an in-memory key/value server with
+optional append-only persistence. A single Redis command is atomic with
+respect to other commands; a Lua script executes as one atomic server-side
+operation. The project uses Redis only through `CoordinationBackend`, so local
+mode remains available without the service. Redis is useful for shared
+short-lived coordination, not as a replacement for PostgreSQL's durable
+system-of-record role.
+
+**Rate limiting.** A sliding-window log stores request timestamps in a sorted
+set. For a window `T`, expired timestamps are removed and admission is allowed
+when the remaining count is below `N`; otherwise the next expiry determines a
+bounded wait. This is more precise than a fixed counter but stores more
+entries. Token buckets instead maintain `tokens = min(capacity, tokens + rate *
+elapsed)` and allow controlled bursts; they are an alternative, not the Phase
+4C implementation. Redis sorted-set admission and cleanup are one Lua script,
+so independent clients cannot both observe the same slot as free.
+
+**Distributed semaphores and leases.** A semaphore limits concurrent holders.
+Phase 4C represents holders as owner tokens in a Redis sorted set with an
+expiry timestamp. Acquisition removes expired holders and adds the caller only
+when cardinality is below the limit. Release and renewal compare the owner
+token before modifying state, preventing one worker from releasing another's
+permit. Lease expiry recovers crashed holders, but long work needs renewal.
+This is coordination, not durable job recovery or exactly-once execution.
+
+**Cooldowns and failure policy.** Provider cooldowns are TTL keys shared by
+clients. In Redis mode, failed limiter, permit or cooldown operations raise a
+typed coordination error and readiness exposes the dependency failure; the
+gateway does not silently fall back to a local limit. Cache misses may use
+explicit compute-through behavior because a cache miss does not grant an
+otherwise forbidden quota or permit.
+
+**Caching and invalidation.** Cache keys are namespaced and versioned. The
+embedding key contains content digest, model identity, model version and
+dimension. Retrieval keys contain document/version identity, query digest and
+retrieval configuration. TTL bounds memory growth but does not solve semantic
+invalidation, so document replacement and deletion delete dependent
+document-scoped keys. PostgreSQL and Qdrant still have no atomic cross-store
+commit, so reconciliation and controlled repair remain necessary.
+
+**Stampede protection.** If many clients miss the same key, a single-flight
+lock lets one owner compute while other clients wait and recheck the cache.
+The lock has an owner token and lease; expiry recovers from a crashed owner,
+and owner-safe release prevents a late worker from deleting a newer lock. This
+reduces duplicate work but cannot guarantee exactly one computation across all
+failure timings. Alternatives include stale-while-revalidate and durable
+queues.
+
+**Interview summary and production concerns.** Redis Lua provides a
+linearized admission decision, sorted-set windows provide shared quota state,
+and token-scoped leases provide crash recovery without unsafe release.
+Production deployments still need authentication/TLS, backups, failover,
+metrics and a tested recovery runbook. Those are registered for later
+deployment/security phases and are not claimed here.

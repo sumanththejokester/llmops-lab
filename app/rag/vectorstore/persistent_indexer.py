@@ -9,12 +9,13 @@ from app.rag.vectorstore.indexer import VectorIndexer
 class PersistentDocumentIndexer:
     """Idempotent chunk/embedding/index workflow coordinated by PostgreSQL metadata."""
 
-    def __init__(self, chunker, config, embedding_provider, vector_store, repository: DocumentRepository):
+    def __init__(self, chunker, config, embedding_provider, vector_store, repository: DocumentRepository, cache=None):
         self.chunker = chunker
         self.config = config
         self.embedding_provider = embedding_provider
         self.vector_store = vector_store
         self.repository = repository
+        self.cache = cache
 
     def index(self, document: Document) -> dict[str, object]:
         if not isinstance(document, Document):
@@ -26,6 +27,8 @@ class PersistentDocumentIndexer:
         compatible = existing and existing.content_sha256 == self._content_hash(document.content) and existing.embedding_model == self.embedding_provider.model_name and existing.embedding_version == embedding_version and existing.embedding_dimensions == self.embedding_provider.dimensions
         if compatible and existing.chunking_hash == signature and existing.chunk_count == len(chunks) and self.vector_store.count_for_document(document.document_id) == len(chunks):
             return {"indexed": 0, "reused": len(chunks), "idempotent": True}
+        if self.cache is not None:
+            self.cache.invalidate(f"retrieval:{document.document_id}:")
         old_chunks = {chunk.chunk_id: chunk for chunk in self.repository.get_chunks(document.document_id)} if compatible else {}
         reusable_embeddings = {
             chunk.chunk_id: self.vector_store.get_embedding(chunk.chunk_id)
@@ -52,6 +55,8 @@ class PersistentDocumentIndexer:
     def delete(self, document_id: str) -> None:
         self.vector_store.delete_document(document_id)
         self.repository.delete(document_id)
+        if self.cache is not None:
+            self.cache.invalidate(f"retrieval:{document_id}:")
 
     @staticmethod
     def _content_hash(content: str) -> str:

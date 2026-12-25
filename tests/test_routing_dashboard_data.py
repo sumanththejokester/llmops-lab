@@ -12,7 +12,7 @@ def test_build_default_registry():
 
     routes = registry.list()
 
-    assert len(routes) == 7
+    assert len(routes) == 8
     assert registry.get("qwen3:4b", "ollama").enabled is True
     assert registry.get("llama3.2:3b", "ollama").enabled is True
     for model in GROQ_FREE_MODELS:
@@ -35,7 +35,7 @@ def test_build_default_registry():
 def test_get_routing_summary():
     summary = get_routing_summary()
 
-    assert len(summary["routes"]) == 7
+    assert len(summary["routes"]) == 8
     
     models = {
         route["model"]
@@ -44,6 +44,7 @@ def test_get_routing_summary():
 
     assert models == {
         "qwen3:4b",
+        "qwen3:8b",
         "llama3.2:3b",
         *GROQ_FREE_MODELS,
         "openrouter/free",

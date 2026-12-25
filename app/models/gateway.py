@@ -18,6 +18,7 @@ from app.models.router_service import ModelRouter
 from app.models.openrouter_provider import OpenRouterProvider
 from app.models.groq_provider import GroqProvider
 from app.core.rate_limiter import RateLimiter
+from app.core.coordination import CoordinationBackend, CoordinationUnavailable, LocalCoordinationBackend
 from app.models.errors import RateLimitError, ProviderNetworkError, ProviderTimeoutError
 from app.models.streaming import GenerationStreamEvent
 import random
@@ -45,6 +46,7 @@ class ModelGateway:
         run_logger: RunLogger | None = None,
         router: ModelRouter | None = None,
         rate_limiters: dict[str, list[RateLimiter]] | None = None,
+        coordination: CoordinationBackend | None = None,
     ):
         self.providers = {
             "ollama": OllamaProvider(),
@@ -53,6 +55,7 @@ class ModelGateway:
         }
         
         self.rate_limiters = rate_limiters or {}
+        self.coordination = coordination or LocalCoordinationBackend()
 
         self.run_logger = (
             run_logger
@@ -66,15 +69,26 @@ class ModelGateway:
         self._inference_slots = BoundedSemaphore(max(1, settings.inference_max_concurrency))
 
     def _generate_provider(self, provider, prompt, model, **kwargs):
-        with self._inference_slots:
+        permit = self.coordination.acquire_permit(
+            "inference",
+            settings.inference_max_concurrency,
+            settings.inference_lease_seconds,
+            settings.rate_limit_max_wait_seconds,
+        )
+        with permit:
             return self.providers[provider].generate(prompt=prompt, model=model, **kwargs)
 
     def _stream_provider(self, provider, prompt, model, **kwargs):
-        self._inference_slots.acquire()
+        permit = self.coordination.acquire_permit(
+            "inference",
+            settings.inference_max_concurrency,
+            settings.inference_lease_seconds,
+            settings.rate_limit_max_wait_seconds,
+        )
         try:
             yield from self.providers[provider].stream(prompt=prompt, model=model, **kwargs)
         finally:
-            self._inference_slots.release()
+            permit.release()
 
     def generate(
         self,
@@ -212,13 +226,26 @@ class ModelGateway:
             attempt = 0
             while True:
                 try:
+                    cooldown = self.coordination.cooldown_remaining(provider) if attempt == 0 else 0.0
+                    if cooldown > 0:
+                        raise RateLimitError(
+                            f"Provider {provider} is cooling down.",
+                            retry_after_seconds=cooldown,
+                        )
                     generation = self._generate_provider(provider, prompt, model, **kwargs)
                     break
                 except (RateLimitError, ProviderNetworkError, ProviderTimeoutError) as exc:
+                    if settings.provider_cooldown_seconds > 0:
+                        self.coordination.set_cooldown(
+                            provider,
+                            max(settings.provider_cooldown_seconds, getattr(exc, "retry_after_seconds", 0) or 0),
+                            type(exc).__name__,
+                        )
                     if attempt >= settings.provider_max_retries:
                         raise
                     retry_after = getattr(exc, "retry_after_seconds", None)
                     delay = retry_after if retry_after is not None else min(2 ** attempt, 4) + random.random() * 0.25
+                    delay = max(delay, settings.provider_cooldown_seconds)
                     trace.add_event(
                         name="model.retry",
                         metadata={

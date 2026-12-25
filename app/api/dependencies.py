@@ -17,6 +17,7 @@ from app.persistence.models import Base
 from app.persistence.repositories import SqlConversationRepository, SqlDatasetRepository, SqlRAGConversationRepository
 from app.rag.vectorstore.document_repository import DocumentRepository
 from app.core.run_logger import SqlRunLogger
+from app.core.coordination import CoordinationBackend, build_coordination_backend
 
 
 @dataclass
@@ -33,18 +34,22 @@ class ApplicationContainer:
     dataset_registry: DatasetRegistry | None = None
     conversation_lock: RLock = field(default_factory=RLock)
     database: Database | None = None
+    coordination: CoordinationBackend | None = None
 
     def initialize(self) -> None:
         if settings.persistence_backend not in {"file", "postgresql"}:
             raise ValueError("LLMOPS_PERSISTENCE_BACKEND must be 'file' or 'postgresql'.")
         if settings.persistence_backend == "postgresql" and self.database is None:
             self.database = Database(settings)
+        if self.coordination is None:
+            self.coordination = build_coordination_backend(settings)
         if self.router is None:
             self.router = ModelRouter(self.catalog.to_registry())
         if self.gateway is None:
             self.gateway = build_model_gateway(
                 router=self.router,
                 run_logger=(SqlRunLogger(self.database) if self.database is not None else None),
+                coordination=self.coordination,
             )
         if self.agent_runtime is None:
             self.agent_runtime = build_agent_runtime(self.gateway)
@@ -79,6 +84,9 @@ class ApplicationContainer:
         except Exception:
             return False
 
+    def coordination_ready(self) -> bool:
+        return self.coordination is not None and self.coordination.health()
+
     def get_rag_chat(self):
         if self.rag_chat is None:
             from app.rag_chat.service import RAGChatService
@@ -94,6 +102,7 @@ class ApplicationContainer:
 
             self.rag_service = build_rag_service(
                 document_repository=(DocumentRepository(self.database) if self.database is not None else None),
+                coordination_backend=self.coordination,
             )
         return self.rag_service
 

@@ -1781,3 +1781,33 @@ in the application pipeline. API-backed RAG Chat uploads and queries through
 FastAPI when `LLMOPS_EXECUTION_MODE=api`; it does not create a second local
 index. Integration tests use an isolated database and do not reset existing
 development data or volumes.
+
+### Phase 4C distributed coordination
+
+Phase 4C adds an explicit coordination backend. The default `local` backend
+keeps development and tests independent of Redis. Select Redis only when the
+service is running:
+
+```powershell
+docker compose -f docker-compose.redis.yml up -d
+$env:LLMOPS_COORDINATION_BACKEND = "redis"
+$env:LLMOPS_REDIS_URL = "redis://127.0.0.1:6379/0"
+\.venv\Scripts\python.exe -m uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+```
+
+The service binds to loopback and stores append-only data in the named
+`llmops-redis-data` volume. Check health with
+`docker compose -f docker-compose.redis.yml ps` or
+`docker compose -f docker-compose.redis.yml exec redis redis-cli ping`.
+Stop without deleting data with `docker compose -f docker-compose.redis.yml stop`.
+
+Redis mode shares atomic provider rate windows, leased inference permits and
+provider cooldowns. Redis outages fail closed for those coordination-critical
+operations and readiness reports `coordination_ready=false`; there is no
+silent local fallback. Cache behavior is independently configured: the
+default cache policy is explicit compute-through after a Redis cache outage,
+because a missed cache is safe while bypassing a quota or concurrency limit is
+not. Embedding and retrieval cache keys include compatibility, document and
+configuration identity. Document replacement/deletion invalidates dependent
+retrieval entries. This phase does not make jobs durable or establish an
+atomic PostgreSQL/Qdrant transaction.

@@ -177,3 +177,12 @@ Update this file with date, changed files, test output, unresolved risks and exa
 - Current dashboard/runtime audit: Chat exposes the three locally installed Ollama models; the Agents page remains a historical evaluation viewer; default agent registration includes calculator and filesystem, Python is opt-in, and Browser is unavailable without an injected search provider.
 - Current routing audit: local routes are enabled from the catalog; hosted routes remain gated by API keys and explicit free-eligibility verification. Dynamic discovery, enablement explanations and policy administration remain registered debt.
 - Phase 4C entry rule: review `DIST-*` issues before implementation and update their statuses at closure. Phase 4E is explicitly the functional integration and persistence closure phase in `ROADMAP.md`.
+
+### 2026-12-25 Phase 4C distributed coordination checkpoint
+
+- Added explicit `local|redis` coordination selection, Redis 7.4-alpine Compose infrastructure with loopback exposure, health check, AOF and named `llmops-redis-data` volume, plus `redis>=5,<6`.
+- Added atomic Redis sorted-set sliding-window rate limiting, owner-safe leased inference permits with renewal/release, shared provider cooldown TTLs, versioned embedding/retrieval cache keys, cache stampede locks, bounded TTLs and document-scoped invalidation. Redis mode fails closed for coordination-critical operations; cache compute-through is separate.
+- Integrated coordination through FastAPI dependencies, ModelGateway, cached embeddings, RAG retrieval and readiness. File/local mode remains available. PostgreSQL and Qdrant services/volumes were preserved; no durable jobs or cross-store transaction was introduced.
+- Infrastructure evidence: Redis container healthy, `redis-cli ping` returned `PONG`, a synthetic AOF value survived Redis container restart, Redis-mode `/health/ready` returned HTTP 200 with `coordination_ready=true`, and Compose config validated.
+- Test evidence: deterministic suite `1087 passed, 13 deselected, 2 warnings in 92.27s`; Redis integration `4 passed, 4 deselected in 44.00s`; focused local/API tests and prior PostgreSQL/Qdrant integration also passed. Final combined integration and full-suite rerun remain required after documentation edits.
+- Limitations: `DIST-006` remains `IN_PROGRESS` because controlled PostgreSQL/Qdrant repair is not implemented; jobs/idempotency remain process-local; Redis HA/backups/authentication and performance/load benchmarks remain future work.

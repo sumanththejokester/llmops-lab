@@ -21,6 +21,8 @@ from app.rag.vectorstore.in_memory import InMemoryVectorStore
 from app.rag.vectorstore.qdrant import QdrantVectorStore
 from app.rag.vectorstore.document_repository import DocumentRepository
 from app.rag.embeddings.sentence_transformer import SentenceTransformerProvider
+from app.rag.embeddings.cached import CachingEmbeddingProvider
+from app.core.coordination import CacheCoordinator, build_coordination_backend
 from app.models.factory import build_model_gateway
 from app.dashboard.routing_data import build_default_registry
 from app.rag_chat.service import RAGChatService
@@ -438,10 +440,17 @@ def rename_rag_chat_dialog(conversation_id: str) -> None:
 
             st.rerun()
 
-def build_rag_service(document_repository=None):
-    embedding_provider = SentenceTransformerProvider()
-
+def build_rag_service(document_repository=None, coordination_backend=None):
     from app.core.config import settings
+    coordination = coordination_backend or build_coordination_backend(settings)
+    embedding_provider = CachingEmbeddingProvider(
+        SentenceTransformerProvider(),
+        coordination,
+        ttl_seconds=settings.embedding_cache_ttl_seconds,
+        lock_seconds=settings.cache_lock_seconds,
+        wait_seconds=settings.cache_lock_wait_seconds,
+        fail_open=settings.cache_failure_mode == "compute_through",
+    )
     vector_store = (
         QdrantVectorStore(
             url=settings.qdrant_url,
@@ -506,6 +515,7 @@ def build_rag_service(document_repository=None):
         prompt_builder=DefaultPromptBuilder(),
         generation_service=generation_service,
         document_repository=document_repository,
+        coordination_backend=coordination,
     )
 
 

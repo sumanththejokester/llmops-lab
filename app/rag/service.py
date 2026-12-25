@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import hashlib
 
 from app.rag.chunking.models import ChunkingConfig
 from app.rag.context.builder import DefaultContextBuilder
@@ -8,6 +9,9 @@ from app.rag.reranking.models import RerankingConfig
 from app.rag.models import Document
 from app.rag.vectorstore.indexer import VectorIndexer
 from app.rag.vectorstore.persistent_indexer import PersistentDocumentIndexer
+from app.core.coordination import CacheCoordinator, CoordinationBackend
+from app.rag.reranking.models import RerankedChunk, RerankingResult
+from app.core.config import settings
 
 @dataclass
 class RAGServiceConfig:
@@ -65,6 +69,7 @@ class RAGService:
         generation_service,
         config: RAGServiceConfig | None = None,
         document_repository=None,
+        coordination_backend: CoordinationBackend | None = None,
     ):
         self.chunker = chunker
         self.embedding_provider = embedding_provider
@@ -78,6 +83,17 @@ class RAGService:
         self.config = config or RAGServiceConfig.default()
         self._prepared_document_id: str | None = None
         self.document_repository = document_repository
+        self.coordination_backend = coordination_backend
+        self.retrieval_cache = (
+            CacheCoordinator(
+                coordination_backend,
+                ttl_seconds=settings.retrieval_cache_ttl_seconds,
+                lock_seconds=settings.cache_lock_seconds,
+                wait_seconds=settings.cache_lock_wait_seconds,
+                fail_open=settings.cache_failure_mode == "compute_through",
+            )
+            if coordination_backend is not None else None
+        )
         self.persistent_indexer = (
             PersistentDocumentIndexer(
                 self.chunker,
@@ -85,6 +101,7 @@ class RAGService:
                 self.embedding_provider,
                 self.vector_store,
                 document_repository,
+                self.retrieval_cache,
             )
             if document_repository is not None else None
         )
@@ -147,10 +164,62 @@ class RAGService:
         if not query:
             raise ValueError("query cannot be empty")
 
-        return self.retrieval_pipeline.run(
-            query=query,
-            retrieval_config=self.config.retrieval,
-            reranking_config=self.config.reranking,
+        def compute():
+            result = self.retrieval_pipeline.run(
+                query=query,
+                retrieval_config=self.config.retrieval,
+                reranking_config=self.config.reranking,
+            )
+            return {
+                "query": result.query,
+                "chunks": [
+                    {
+                        "chunk": {
+                            "chunk_id": item.chunk.chunk_id,
+                            "document_id": item.chunk.document_id,
+                            "content": item.chunk.content,
+                            "chunk_index": item.chunk.chunk_index,
+                            "start_char": item.chunk.start_char,
+                            "end_char": item.chunk.end_char,
+                            "metadata": item.chunk.metadata,
+                        },
+                        "score": item.score,
+                        "rank": item.rank,
+                        "metadata": item.metadata,
+                    }
+                    for item in result.chunks
+                ],
+                "metadata": result.metadata,
+            }
+
+        if self.retrieval_cache is None or self._prepared_document_id is None:
+            return self.retrieval_pipeline.run(
+                query=query,
+                retrieval_config=self.config.retrieval,
+                reranking_config=self.config.reranking,
+            )
+
+        query_signature = hashlib.sha256(
+            f"{query}|{self.config.retrieval.top_k}|"
+            f"{self.config.retrieval.similarity_threshold}|"
+            f"{self.config.reranking.top_k}|{self.config.reranking.score_threshold}"
+            .encode("utf-8")
+        ).hexdigest()
+        key = f"retrieval:{self._prepared_document_id}:{query_signature}"
+        payload, _ = self.retrieval_cache.get_or_compute(key, compute)
+        from app.rag.models import DocumentChunk
+        return RerankingResult(
+            query=payload["query"],
+            chunks=[
+                RerankedChunk(
+                    chunk=DocumentChunk(**item["chunk"]),
+                    score=item["score"],
+                    rank=item["rank"],
+                    metadata=item["metadata"],
+                )
+                for item in payload["chunks"]
+            ],
+            metadata=payload["metadata"],
         )
     
     def _build_prompt(

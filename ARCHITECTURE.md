@@ -246,3 +246,38 @@ fusion and reranking remain service-level stages. A read-only reconciler reports
 PostgreSQL/Qdrant missing or orphaned chunk IDs. Readiness requires Qdrant in
 Qdrant mode, with no silent fallback. Cross-store atomic commits, distributed
 workers, backups/authentication and vector migrations remain future work.
+
+## Phase 4C distributed coordination and caching
+
+Coordination is explicit through `LLMOPS_COORDINATION_BACKEND=local|redis`.
+Local mode preserves process-local behavior. Redis mode uses loopback
+`redis:7.4-alpine` and namespaced keys. The gateway uses an atomic sorted-set
+sliding-window limiter, owner-token leased inference permits and shared
+provider cooldown TTLs. Lua scripts make admission and owner-safe
+release/renewal one Redis operation. Redis mode fails closed for quota,
+concurrency and cooldown operations; cache compute-through is independent.
+
+Embedding and retrieval caches use bounded TTLs and compatibility-aware keys.
+Embedding keys include content SHA-256, model, version and dimension.
+Retrieval keys include document/version, query digest and retrieval
+configuration. `CacheCoordinator` uses owner-token locks with bounded wait to
+prevent stampedes; document replacement/deletion invalidates document-scoped
+retrieval keys. PostgreSQL remains metadata authority and Qdrant remains the
+derived vector index, so invalidation is not an atomic cross-store commit.
+Readiness reports Redis separately in Redis mode. Redis AOF and its named
+volume preserve state across container restart, while jobs and idempotency
+remain process-local until Phase 4D.
+
+```mermaid
+flowchart LR
+  API[FastAPI / Streamlit] --> COORD[CoordinationBackend]
+  COORD --> LOCAL[Local process backend]
+  COORD --> REDIS[(Redis 7.4 AOF)]
+  GW[ModelGateway] --> RL[Sliding-window limits]
+  GW --> SEM[Leased inference permits]
+  GW --> CD[Provider cooldown]
+  RAG[RAGService] --> EC[Embedding cache]
+  RAG --> RC[Retrieval cache + stampede lock]
+  RAG --> PG[(PostgreSQL metadata)]
+  RAG --> Q[(Qdrant vectors)]
+```

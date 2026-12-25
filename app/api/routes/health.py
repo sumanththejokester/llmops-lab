@@ -15,7 +15,8 @@ def ready(request: Request):
     container.initialize()
     storage_ready = container.storage_ready()
     vector_ready = container.vector_ready()
-    ready = storage_ready and vector_ready
+    coordination_ready = container.coordination_ready()
+    ready = storage_ready and vector_ready and coordination_ready
     return {
         "status": "ready" if ready else "unavailable",
         "dependencies": {
@@ -27,5 +28,7 @@ def ready(request: Request):
             "storage_ready": storage_ready,
             "vector_store": settings.vector_backend,
             "vector_ready": vector_ready,
+            "coordination": settings.coordination_backend,
+            "coordination_ready": coordination_ready,
         },
     }

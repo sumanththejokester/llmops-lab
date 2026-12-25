@@ -103,11 +103,18 @@ At each checkpoint: goal, changed paths, test command/result, actual metrics, li
 - [x] Deterministic adapter/repository tests and real isolated PostgreSQL/Qdrant integration tests.
 - [ ] Distributed workers, atomic cross-store commit protocol, durable jobs, vector quantization and Phase 4C capabilities remain out of scope.
 
-## Phase 4C entry governance
+## Phase 4C distributed coordination checkpoint
 
-- [ ] Before Phase 4C implementation, review every `DIST-*` issue in [TECHNICAL_DEBT.md](./TECHNICAL_DEBT.md), confirm dependencies and record any changed status.
-- [ ] Phase 4C must update the register at closure with implementation and integration evidence; no distributed capability is complete from mocks alone.
-- [ ] Phase 4C must not silently absorb Phase 4D/4E/5/6/7/8 work. New scope must be registered with a target phase and deferral reason.
+- [x] Before implementation, every `DIST-*` issue was reviewed in [TECHNICAL_DEBT.md](./TECHNICAL_DEBT.md); dependencies and acceptance criteria were audited.
+- [x] Redis Compose infrastructure, explicit local/Redis backend selection, atomic rate limits, leased permits, shared cooldowns, embedding/retrieval caches, invalidation and stampede protection are implemented.
+- [x] Real Redis multi-client, multi-process, lease-expiry, cache invalidation, outage and readiness tests pass; local mode remains covered by deterministic tests.
+- [x] The register is updated with implementation files, evidence and remaining limitations. `DIST-006` remains `IN_PROGRESS` because controlled cross-store repair is still `PERSIST-010` scope.
+- [x] Phase 4C did not absorb Phase 4D/4E/5/6/7/8 work. Durable workers, shared jobs, repair queues and security controls remain assigned to their target phases.
+
+Phase 4C does not claim complete multi-worker application safety: it provides
+coordination primitives used by the gateway and RAG caches, while jobs,
+idempotency, PostgreSQL/Qdrant dual writes and result persistence remain
+process-local or future work.
 
 ## Phase 4E — complete functional integration and persistence closure
 

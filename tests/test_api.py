@@ -81,7 +81,7 @@ def test_api_startup_openapi_health_catalog_and_routing():
 
         response = client.get("/api/v1/models")
         assert response.status_code == 200
-        assert response.json()["total"] == 7
+        assert response.json()["total"] == 8
         assert response.headers["X-Request-ID"]
         assert all(
             item["enabled"] is False
