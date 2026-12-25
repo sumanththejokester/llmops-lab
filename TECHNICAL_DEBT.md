@@ -92,21 +92,30 @@ remain `IN_PROGRESS` unless the row above explicitly says otherwise:
   endpoint handling and real `/api/tags` evidence; this does not verify hosted
   provider entitlement (`DASH-008`, still `BLOCKED`).
 - `PERSIST-007/008/010/011`: repositories, migrations, redaction, controlled
-  repair and local artifact controls are implemented and unit-tested; real
-  isolated Phase 4E PostgreSQL migration/restart/Qdrant repair evidence is
-  still required.
+  repair and local artifact controls are implemented and unit-tested. An
+  isolated PostgreSQL migration/trace/job verification and real isolated
+  Qdrant repair run now provide infrastructure evidence; domain-wide runner
+  adoption, restart retrieval and artifact adoption remain incomplete.
 - `DUR-008/009`: durable trajectory persistence and shared taxonomy are
   implemented; side-effect replay, worker-wide mapping and restart acceptance
   remain incomplete.
 - `DIST-006`: cache invalidation is wired to scoped repair and deterministic
-  tests pass; concurrent real-store verification remains open.
+  tests pass; isolated Qdrant and Redis invalidation checks pass. Concurrent
+  replacement/index-generation verification and atomic cross-store publication
+  remain open.
+- `DUR-010`: benchmark checkpoints are now integrated into the durable worker
+  operation path with identity fingerprints and idempotent case reuse. Other
+  batch runners still require the same integration; status remains
+  `IN_PROGRESS`.
 
 External blockers: `DASH-008` and `FINAL-003` require owner-authorized
 provider account evidence; `PERF-008` remains blocked by the reproduced GPU
 runtime failure. No hosted inference, billing action or driver change was
 performed. Phase 5/6/7/8 issues remain deferred under their registered scope.
 
-Implementation evidence commit: `a62138e` (pushed to `origin/master`).
+Implementation evidence commits: `a62138e`, `61f43ef`; this working checkpoint
+also contains the PostgreSQL migration compatibility correction, benchmark
+checkpoint integration and real isolated infrastructure verification scripts.
 
 ## Security and observability — target Phase 5
 

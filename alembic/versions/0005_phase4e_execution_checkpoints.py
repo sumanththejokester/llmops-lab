@@ -11,6 +11,19 @@ json_type = sa.JSON().with_variant(postgresql.JSONB(), "postgresql")
 
 
 def upgrade():
+    # The repository's pre-4E migrations created alembic_version.version_num
+    # as VARCHAR(32).  This revision identifier is longer than that limit, so
+    # PostgreSQL must widen the version column before Alembic records 0005.
+    # SQLite does not support ALTER COLUMN and its migration tests use the
+    # native SQLite implementation, so keep that path unchanged.
+    if op.get_bind().dialect.name == "postgresql":
+        op.alter_column(
+            "alembic_version",
+            "version_num",
+            existing_type=sa.String(length=32),
+            type_=sa.String(length=64),
+            existing_nullable=False,
+        )
     op.create_table("agent_executions", sa.Column("execution_id", sa.String(64), primary_key=True), sa.Column("job_id", sa.String(64), sa.ForeignKey("jobs.job_id", ondelete="SET NULL")), sa.Column("trace_id", sa.String(64)), sa.Column("input_text", sa.Text(), nullable=False), sa.Column("provider", sa.String(80)), sa.Column("model", sa.String(200)), sa.Column("status", sa.String(32), nullable=False), sa.Column("final_output", sa.Text()), sa.Column("error", sa.Text()), sa.Column("started_at", sa.DateTime(timezone=True), nullable=False), sa.Column("ended_at", sa.DateTime(timezone=True)), sa.Column("metadata", json_type, nullable=False))
     op.create_index("ix_agent_executions_job_id", "agent_executions", ["job_id"])
     op.create_index("ix_agent_executions_trace_id", "agent_executions", ["trace_id"])

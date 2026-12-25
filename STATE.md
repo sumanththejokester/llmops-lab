@@ -207,3 +207,15 @@ Update this file with date, changed files, test output, unresolved risks and exa
 - Remaining risks: hosted eligibility/quota, isolated PostgreSQL migration upgrade and API/worker restart acceptance were not rerun; historical migration, complete dashboard matrix, full checkpoint wiring, provider interruption and GPU inference remain open or blocked.
 - Commit/push evidence: implementation checkpoint `a62138e` was pushed to `origin/master` with a clean tree. No secrets or runtime artifacts were included.
 - Next single action: perform the authorized isolated PostgreSQL/Qdrant/Redis/worker Phase 4E integration rerun before any Phase 5 work.
+## Phase 4E completion audit update — 2026-12-25
+
+The 4E completion audit began at `61f43efb7befa86c7782f719b973ed17d2db978c`.
+The latest implementation adds PostgreSQL-safe Alembic revision recording,
+benchmark case checkpoint reuse in the durable worker path, authoritative
+index-status gating before RAG retrieval, and executable isolated verification
+for PostgreSQL, Qdrant and Redis. PostgreSQL upgraded a fresh isolated database
+through `0006_phase4e_operation_results`; Qdrant repair and Redis coordination
+passed with synthetic namespaced resources; Ollama discovery remained
+read-only. Phase 4E is not accepted yet: full runner-by-runner persistence,
+historical Chat/RAG importers, complete dashboard verification, streaming
+durability and hosted entitlement remain explicitly open or blocked.

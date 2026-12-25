@@ -216,3 +216,38 @@ def test_benchmark_runner(
         record["results"][0]["passed"]
         is True
     )
+
+
+class MemoryCheckpoint:
+    def __init__(self):
+        self.rows = {}
+
+    def get_compatible(self, job_id, operation_type, case_id, identity):
+        return self.rows.get((job_id, operation_type, case_id, json.dumps(identity, sort_keys=True)))
+
+    def put(self, job_id, operation_type, case_id, identity, result, attempt_number):
+        self.rows[(job_id, operation_type, case_id, json.dumps(identity, sort_keys=True))] = result
+
+
+def test_benchmark_runner_reuses_compatible_case_checkpoints(tmp_path: Path):
+    dataset = Dataset(
+        name="checkpoint-qa",
+        version="1.0.0",
+        examples=[DatasetExample(input="capital?", expected_output="Paris", metadata={"case_id": "case-1"})],
+    )
+    checkpoint = MemoryCheckpoint()
+    runner = build_runner(tmp_path)
+    runner.run(dataset, [BenchmarkModel("fake-model", "fake")], checkpoint_repository=checkpoint, checkpoint_job_id="job-1")
+
+    class FailingPipeline:
+        def run(self, **kwargs):
+            raise AssertionError("compatible checkpoint was not reused")
+
+    resumed = BenchmarkRunner(FailingPipeline()).run(
+        dataset,
+        [BenchmarkModel("fake-model", "fake")],
+        checkpoint_repository=checkpoint,
+        checkpoint_job_id="job-1",
+    )
+    assert resumed.total_cases == 1
+    assert resumed.results[0].output == "Paris"

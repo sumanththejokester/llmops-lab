@@ -52,12 +52,19 @@ class DurableWorker:
         renew_thread.start()
         try:
             self.container.initialize()
+            checkpoint_repository = None
+            if self.container.database is not None:
+                from app.persistence.execution_repositories import SqlCaseCheckpointRepository
+                checkpoint_repository = SqlCaseCheckpointRepository(self.container.database)
             result = execute_operation(
                 claim.operation_type,
                 claim.payload,
                 self.container,
                 progress=lambda value, **meta: self.manager.update_progress(claim, value, **meta),
                 cancelled=lambda: self.manager.is_cancelled(claim),
+                checkpoint_repository=checkpoint_repository,
+                checkpoint_job_id=claim.job_id,
+                checkpoint_attempt_number=claim.attempt_number,
             )
             if claim.operation_type == "agent" and self.container.database is not None:
                 from app.persistence.execution_repositories import SqlAgentTrajectoryRepository

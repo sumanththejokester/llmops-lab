@@ -164,6 +164,16 @@ class RAGService:
         if not query:
             raise ValueError("query cannot be empty")
 
+        # PostgreSQL is authoritative for index generation state.  A vector
+        # written during an interrupted replacement must never become
+        # queryable merely because Qdrant contains a point.
+        if self.document_repository is not None and self._prepared_document_id:
+            manifest = self.document_repository.get(self._prepared_document_id)
+            if manifest is None or manifest.index_status != "ready":
+                raise RuntimeError(
+                    f"Document '{self._prepared_document_id}' is not ready for retrieval."
+                )
+
         def compute():
             result = self.retrieval_pipeline.run(
                 query=query,

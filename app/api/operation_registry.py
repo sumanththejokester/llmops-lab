@@ -60,7 +60,7 @@ def _pipeline(container):
     )
 
 
-def execute_operation(operation_type: str, payload: dict[str, Any], container, progress=None, cancelled=None) -> dict[str, Any]:
+def execute_operation(operation_type: str, payload: dict[str, Any], container, progress=None, cancelled=None, *, checkpoint_repository=None, checkpoint_job_id: str | None = None, checkpoint_attempt_number: int = 1) -> dict[str, Any]:
     if operation_type not in SUPPORTED_OPERATIONS:
         raise ValueError(f"Unsupported durable operation: {operation_type}")
     if operation_type == "synthetic":
@@ -88,7 +88,12 @@ def execute_operation(operation_type: str, payload: dict[str, Any], container, p
         request = BenchmarkRequest.model_validate(payload)
         dataset = container.dataset_registry.load(request.dataset_name, request.dataset_version)
         models = [BenchmarkModel(item.model, item.provider, item.options.model_dump(exclude_none=True)) for item in request.models]
-        result = BenchmarkRunner(_pipeline(container)).run(dataset, models, threshold=request.threshold)
+        result = BenchmarkRunner(_pipeline(container)).run(
+            dataset, models, threshold=request.threshold,
+            checkpoint_repository=checkpoint_repository,
+            checkpoint_job_id=checkpoint_job_id,
+            checkpoint_attempt_number=checkpoint_attempt_number,
+        )
         return {"benchmark_id": result.benchmark_id, "result": _plain(result)}
     if operation_type in {"rag_benchmark", "rag_evaluation"}:
         request = RAGBenchmarkRequest.model_validate(payload)

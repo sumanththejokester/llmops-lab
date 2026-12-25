@@ -162,3 +162,11 @@ identity, ownership token and generation.
 - Added explicit API-backed interactive Agents mode with runtime-derived capabilities; embedded mode remains available.
 - Verification: deterministic `1104 passed, 17 deselected, 2 warnings in 98.59s`; read-only loopback probes reached PostgreSQL, Qdrant, Redis and Ollama; Ollama `/api/tags` returned three real model records.
 - Phase 4E is not fully accepted: hosted eligibility, full dashboard matrix, historical importers, isolated Phase 4E migration/restart run, full multi-worker domain concurrency, provider interruption and GPU inference remain unverified or blocked.
+## Phase 4E acceptance closure status — 2026-12-25
+
+The current Phase 4E checkpoint includes real isolated PostgreSQL migration,
+Qdrant reconciliation and Redis coordination evidence. Benchmark checkpoint
+reuse is connected to the durable worker operation path, and incomplete RAG
+index generations are rejected before retrieval. The phase remains partial
+until the acceptance matrix in `PHASE4E_ACCEPTANCE.md` is closed with runner,
+dashboard and historical-import evidence. Phase 5 has not started.

@@ -429,3 +429,18 @@ is authoritative, Qdrant is derived and Redis retrieval keys are invalidated
 after successful scoped repair. API dashboard mode calls FastAPI and surfaces
 failures; embedded mode is explicit. Runtime tool indicators distinguish
 enabled Calculator/Filesystem from disabled Python and unavailable Browser.
+## Phase 4E applied consistency patterns
+
+The lab now demonstrates a practical generation barrier: relational metadata is
+written as `indexing`, derived vectors are written, and metadata becomes
+`ready` only after the derived store succeeds. Retrieval therefore applies an
+authoritative state predicate instead of assuming that a vector's presence
+means it is current. Reconciliation is a bounded repair algorithm over
+`missing = PostgreSQL - Qdrant` and `stale = Qdrant - PostgreSQL`, scoped to one
+document and guarded by explicit confirmation.
+
+Batch checkpoint recovery uses an identity fingerprint over the job operation,
+case, dataset version/hash, model/provider and configuration. The fingerprint
+is a deterministic SHA-256 of canonical JSON. This prevents a result produced
+for one experiment configuration from satisfying a different configuration;
+it also makes retries idempotent without claiming mid-inference continuation.

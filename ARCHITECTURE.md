@@ -343,3 +343,17 @@ confirmation, bounded records, PostgreSQL-authoritative missing-vector
 rebuild, scoped stale deletion and cache invalidation. Replacement metadata
 is `indexing` until vector publication finishes; cross-store atomicity is not
 claimed.
+## Phase 4E consistency additions
+
+PostgreSQL remains authoritative for document generation state. The persistent
+indexer publishes `indexing` metadata before vector work and `ready` only after
+the vector generation is complete; RAG retrieval checks this state before
+using Qdrant results. `VectorReconciler` repairs only an explicitly confirmed
+document scope, with bounded missing-vector rebuilds and stale-vector removal,
+then invalidates document-scoped retrieval cache entries.
+
+Durable benchmark execution now passes a `SqlCaseCheckpointRepository` through
+the allowlisted operation registry. Each case fingerprint includes dataset
+identity/hash, model/provider, generation configuration and threshold. A
+compatible completed case is reused; incompatible cases are recomputed. This
+is per-case recovery, not arbitrary provider-call continuation.
