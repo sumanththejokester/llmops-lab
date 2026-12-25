@@ -89,6 +89,13 @@ class ChatService:
     def list_conversations(self) -> list[ChatConversation]:
         return self._repository.list()
 
+    def restore_conversation(self, conversation: ChatConversation) -> ChatConversation:
+        """Restore a previously serialized conversation through the repository."""
+        if not isinstance(conversation, ChatConversation):
+            raise TypeError("conversation must be a ChatConversation.")
+        self._repository.save(conversation)
+        return conversation
+
     def send_message(
         self,
         conversation_id: str,

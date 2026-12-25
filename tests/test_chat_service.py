@@ -1,5 +1,6 @@
 import pytest
 
+from app.chat.models import ChatConversation
 from app.chat.service import ChatService
 from app.models.gateway import GatewayResult, RoutedGatewayResult
 from app.models.router import RoutingDecision
@@ -267,6 +268,21 @@ def test_delete_conversation():
     )
 
     assert service.list_conversations() == []
+
+
+def test_restore_conversation_uses_repository_api():
+    gateway = FakeGateway()
+    service = ChatService(gateway)
+    conversation = ChatConversation(
+        conversation_id="restored-chat",
+        title="Restored",
+        model="qwen3:4b",
+        provider="ollama",
+    )
+
+    service.restore_conversation(conversation)
+
+    assert service.get_conversation("restored-chat") is conversation
 
 
 def test_auto_routing_can_be_enabled_for_existing_conversation():

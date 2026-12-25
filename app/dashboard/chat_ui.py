@@ -94,7 +94,7 @@ def load_chat_history() -> None:
             )
             conversation.messages.append(message)
 
-        service._conversations[conversation.conversation_id] = conversation
+        service.restore_conversation(conversation)
 
     if service.list_conversations():
         st.session_state.chat_conversation_id = (
@@ -243,10 +243,12 @@ def delete_selected_chat(
         st.session_state.chat_conversation_id = remaining[-1].conversation_id if remaining else None
         st.session_state.chat_model_selection = "Auto"
         return
-    if conversation_id not in service._conversations:
+    try:
+        service.get_conversation(conversation_id)
+    except KeyError:
         return
 
-    del service._conversations[conversation_id]
+    service.delete_conversation(conversation_id)
     persist_chat_history()
 
     remaining = service.list_conversations()
@@ -278,11 +280,11 @@ def rename_chat_dialog(conversation_id: str) -> None:
     """Show a focused dialog for renaming a conversation."""
     service = st.session_state.chat_service
 
-    if conversation_id not in service._conversations:
+    try:
+        conversation = service.get_conversation(conversation_id)
+    except KeyError:
         st.session_state.chat_rename_id = None
         return
-
-    conversation = service.get_conversation(conversation_id)
 
     rename_value = st.text_input(
         "Chat name",

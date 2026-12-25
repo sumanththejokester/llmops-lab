@@ -118,6 +118,20 @@ def build_model_catalog() -> ModelCatalog:
             priority=10,
             metadata=local_metadata,
         ),
+        ModelSpec(
+            provider="ollama",
+            model="qwen3:8b",
+            display_name="Qwen 3 8B (local)",
+            enabled=True,
+            execution="local",
+            capabilities=frozenset({"chat", "tools", "reasoning"}),
+            priority=9,
+            metadata={
+                "quality_score": 0.92,
+                "expected_latency_ms": 30000,
+                "profile_source": "illustrative_demo_metadata",
+            },
+        ),
     ]
     specs.extend(
         ModelSpec(
