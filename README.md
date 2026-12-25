@@ -1935,3 +1935,18 @@ programmatic free-tier evidence. OpenRouter live generation, API chat and
 native streaming were verified with small prompts; no Groq inference, paid
 fallback, billing or credit purchase occurred. Free quotas are time-varying and
 must be rechecked before future live tests.
+
+### Phase 4E current checkpoint
+
+Closures C-F are implemented on top of the existing durable job, PostgreSQL,
+Qdrant, Redis and FastAPI boundaries. Durable agents persist safe step
+snapshots, recover compatible work without replaying completed deterministic
+tools, and expose historical trajectories. The dashboard uses shared API-mode
+clients for models, routing, runs, jobs and agent history. Consistency controls
+include PostgreSQL row locking, owner-fenced publication, scoped vector repair,
+and artifact reconciliation. See [PHASE4E_ACCEPTANCE.md](PHASE4E_ACCEPTANCE.md)
+and [PHASE4E_DASHBOARD_ACCEPTANCE.md](PHASE4E_DASHBOARD_ACCEPTANCE.md).
+
+Latest deterministic evidence is `1121 passed, 17 deselected, 2 warnings in
+157.42s`. Groq entitlement, Ollama GPU inference, browser-level regression and
+cross-store atomicity remain documented limitations. Phase 5 has not started.

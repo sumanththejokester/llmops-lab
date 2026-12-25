@@ -470,3 +470,30 @@ case, dataset version/hash, model/provider and configuration. The fingerprint
 is a deterministic SHA-256 of canonical JSON. This prevents a result produced
 for one experiment configuration from satisfying a different configuration;
 it also makes retries idempotent without claiming mid-inference continuation.
+
+### Durable agent and distributed-systems interview notes
+
+- **Agent state machine:** queued -> running -> step-committed -> terminal
+  success/failure/cancelled. A checkpoint is a recovery boundary, not hidden
+  chain-of-thought and not proof that an external side effect ran once.
+- **Ownership fencing:** a worker lease includes worker identity, token and
+  generation. Every checkpoint/result publication verifies all three, so an
+  expired worker cannot overwrite a newer owner.
+- **Idempotency:** deterministic/read-only tool steps can use stable call and
+  checkpoint identities. Ambiguous side effects need an idempotency key or an
+  explicit operator decision; blind replay is unsafe.
+- **Outbox and eventual consistency:** PostgreSQL remains authoritative while
+  Qdrant, Redis caches, artifacts and MLflow are derived projections. An
+  outbox or reconciliation loop makes delivery recoverable, but does not make
+  two stores one transaction.
+- **Vector generations:** publish a new generation only after all derived
+  vectors are ready; retrieval selects the authoritative ready generation and
+  repair is scoped and bounded.
+- **API-backed UI:** a rerunning Streamlit page should submit once, poll a
+  durable job, render bounded progress/history, and surface cancellation or
+  unavailable states without constructing a hidden embedded service.
+- **Interview prompts:** explain why a lease alone is not fencing; design a
+  retry policy for a payment-like tool; compare optimistic concurrency with
+  row locks; describe an outbox repair loop; distinguish exactly-once
+  publication from at-least-once execution; and explain why a provider `stop`
+  finish reason does not prove a visible user answer exists.

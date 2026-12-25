@@ -123,8 +123,12 @@ class AgentPlanner:
             text=result.text,
             metadata={
                 "model": result.model,
+                "requested_model": model,
+                "actual_model": getattr(result, "actual_model", None) or result.model,
                 "provider": result.provider,
                 "latency_ms": result.latency_ms,
+                "finish_reason": getattr(result, "finish_reason", None),
+                "usage": getattr(result, "usage", None),
                 **correlation,
             },
         )

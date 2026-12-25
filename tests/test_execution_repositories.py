@@ -26,3 +26,22 @@ def test_case_checkpoint_requires_matching_identity(tmp_path):
     repo.put("job-1", "benchmark", "case-1", {"dataset_hash": "a", "model": ["ollama", "qwen"]}, {"score": 1}, 1)
     assert repo.get_compatible("job-1", "benchmark", "case-1", {"dataset_hash": "a", "model": ["ollama", "qwen"]}) == {"score": 1}
     assert repo.get_compatible("job-1", "benchmark", "case-1", {"dataset_hash": "b", "model": ["ollama", "qwen"]}) is None
+
+
+def test_agent_trajectory_round_trip_and_listing(tmp_path):
+    database = db(tmp_path)
+    repo = SqlAgentTrajectoryRepository(database)
+    repo.save({"run_id": "agent-2", "trace_id": "trace-2", "input_text": "inspect", "success": False, "error": "cancelled", "steps": [{"step_number": 1, "tool_call": {"tool_name": "calculator", "call_id": "agent-2:step:1", "arguments": {"expression": "2+2"}}, "tool_output": "4", "started_at": "2026-01-01T00:00:00+00:00", "ended_at": "2026-01-01T00:00:00+00:00"}]})
+    loaded = repo.get("agent-2")
+    assert loaded["success"] is False
+    assert loaded["steps"][0]["metadata"]["tool_call_id"] == "agent-2:step:1"
+    assert repo.list(limit=10)["items"][0]["run_id"] == "agent-2"
+
+
+def test_latest_checkpoint_replaces_same_identity(tmp_path):
+    database = db(tmp_path)
+    repo = SqlCaseCheckpointRepository(database)
+    identity = {"task": "recover", "model": "deterministic"}
+    repo.put_latest("job-2", "agent", "agent", identity, {"state": {"steps": 1}}, 1)
+    repo.put_latest("job-2", "agent", "agent", identity, {"state": {"steps": 2}}, 2)
+    assert repo.get_latest("job-2", "agent", "agent")["state"]["steps"] == 2

@@ -198,3 +198,18 @@ dashboard and historical-import evidence. Phase 5 has not started.
   imports or controlled artifact-reference preservation.
 - [x] Final deterministic and authorized free-tier streaming evidence is
   recorded for Closure B; broader Phase 4E gates remain separate.
+
+### Phase 4E Closures C-F - 2026-12-26
+
+- [x] Durable agent checkpoints, safe restoration, cancellation semantics,
+  trajectory retrieval and stale-owner fencing use the existing PostgreSQL
+  backend.
+- [x] API-mode dashboard clients share model, routing, run, job and agent
+  history contracts; Chat and RAG use explicit API mode without silent
+  embedded fallback.
+- [x] Conversation row locking, artifact metadata reconciliation and safe
+  filesystem-first deletion were verified with focused tests.
+- [x] Acceptance matrix, runner evidence and state evidence were updated. Full
+  deterministic validation passed `1121 passed, 17 deselected, 2 warnings`.
+- [ ] Browser-level dashboard regression, Groq entitlement, Ollama GPU and
+  cross-store atomicity remain explicit limitations; Phase 5 is not started.

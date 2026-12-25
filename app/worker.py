@@ -65,6 +65,7 @@ class DurableWorker:
                 checkpoint_repository=checkpoint_repository,
                 checkpoint_job_id=claim.job_id,
                 checkpoint_attempt_number=claim.attempt_number,
+                claim=claim,
             )
             if self.manager.is_cancelled(claim) and not result.get("cancelled"):
                 result = {**result, "cancelled": True, "partial": True}

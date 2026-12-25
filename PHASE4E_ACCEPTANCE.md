@@ -125,3 +125,29 @@ catalog price metadata alone does not enable arbitrary models or fallback.
 The full deterministic suite and final live OpenRouter streaming acceptance
 remain the closure gates. Groq remains disabled and Ollama GPU remains
 externally blocked.
+
+## Closures C-F implementation checkpoint - 2026-12-26
+
+Closure C adds durable agent step snapshots through the existing PostgreSQL
+job/checkpoint backend. Restored runs retain execution and trace IDs, completed
+tool steps are not replayed, tool calls have stable identities, checkpoint
+publication is owner-fenced, and cancellation/empty final output remain failure
+outcomes. Trajectories can be listed and retrieved from PostgreSQL after process
+memory is gone. Ambiguous side effects are not automatically replayed.
+
+Closure D adds shared API-mode dashboard clients for models, routing, runs,
+jobs, agent history, trajectories and cancellation. Chat and RAG honor the same
+explicit API-mode selection. See [PHASE4E_DASHBOARD_ACCEPTANCE.md](./PHASE4E_DASHBOARD_ACCEPTANCE.md).
+
+Closure E adds row-locking for PostgreSQL conversation saves, artifact metadata
+inspection/reconciliation, safe filesystem-first artifact deletion, and keeps
+scoped vector repair, Redis owner-safe leases and fail-closed coordination
+semantics explicit.
+
+Final deterministic evidence: `1121 passed, 17 deselected, 2 warnings in
+157.42s`; compilation and `git diff --check` passed. Full infrastructure status
+reported PostgreSQL authentication, Alembic `0007_phase4e_case_results`, Qdrant,
+Redis, API readiness, independent worker readiness and Streamlit availability.
+No additional hosted requests were made in this batch. Phase 4E remains
+conditionally accepted with the documented browser, Groq entitlement, Ollama
+GPU, and cross-store atomicity limitations; Phase 5 was not started.

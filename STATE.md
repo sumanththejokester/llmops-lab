@@ -296,3 +296,24 @@ durability and hosted entitlement remain explicitly open or blocked.
   Groq request was made and no empty answer was published.
 - Next single action: commit and push the verified Closure B changes, then
   stop before Closure C or Phase 5.
+
+## 2026-12-26 Phase 4E Closures C-F checkpoint
+
+- Changed implementation: durable agent restoration/checkpoint callbacks and
+  owner fencing in `app/agent/runtime.py`, `app/api/operation_registry.py`,
+  `app/worker.py`, `app/persistence/execution_repositories.py`; PostgreSQL row
+  locks in `app/persistence/repositories.py`; artifact metadata/reconciliation
+  in `app/persistence/artifacts.py`; shared API dashboard operations in
+  `app/dashboard/api_client.py` and explicit API-mode propagation in Chat/RAG.
+- Tests: focused agent/persistence/vector suite `23 passed in 4.54s`; dashboard
+  data suite `13 passed in 1.84s`; full deterministic suite `1121 passed, 17
+  deselected, 2 warnings in 157.42s`; compileall and `git diff --check` passed.
+- Infrastructure: `scripts/start.ps1 -SkipMigrations` started API, independent
+  worker and Streamlit; status confirmed PostgreSQL authentication, Alembic
+  `0007_phase4e_case_results`, Qdrant, Redis, API readiness and worker
+  readiness. No hosted request was made in this batch.
+- Remaining limitations: no new browser interaction evidence; Groq free
+  entitlement and Ollama GPU remain external blockers; cross-store writes are
+  not transactional; ambiguous agent side effects are not auto-replayed.
+- Next single action: commit the verified Closure C-F implementation and
+  documentation, push normally, then verify local/remote HEAD and working tree.

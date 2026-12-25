@@ -38,7 +38,7 @@ class SqlConversationRepository:
         return ChatConversation(row.conversation_id, [ChatMessage(m.role, m.content, m.created_at, m.metadata_json) for m in row.messages], row.model, row.provider, row.use_auto_routing, row.title, row.metadata_json)
     def save(self, conversation):
         with self.database.session() as s:
-            row = s.get(ConversationRow, conversation.conversation_id)
+            row = s.get(ConversationRow, conversation.conversation_id, with_for_update=True)
             now = datetime.now(timezone.utc)
             if row is None:
                 row = ConversationRow(conversation_id=conversation.conversation_id, created_at=now, updated_at=now)
@@ -98,7 +98,7 @@ class SqlRAGConversationRepository:
         with self.database.session() as s: return [self._domain(r) for r in s.scalars(select(RagConversationRow).order_by(RagConversationRow.updated_at.desc()))]
     def save_all(self, conversations):
         with self.database.session() as s:
-            existing = {r.conversation_id: r for r in s.scalars(select(RagConversationRow))}
+            existing = {r.conversation_id: r for r in s.scalars(select(RagConversationRow).with_for_update())}
             wanted = {c.conversation_id for c in conversations}
             for key, row in existing.items():
                 if key not in wanted: s.delete(row)

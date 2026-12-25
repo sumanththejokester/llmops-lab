@@ -41,3 +41,20 @@ PostgreSQL mode exposes bounded result retrieval through:
 Each response includes aggregate metadata, case outcomes, failures, run/trace
 references and timing fields where available. Local file-backed mode is
 unchanged and does not silently switch to PostgreSQL.
+
+## Closure C agent execution evidence - 2026-12-26
+
+Agent execution uses the existing durable job and checkpoint tables. A step
+boundary stores a safe trajectory snapshot (observable actions, validated tool
+arguments, bounded output and metadata; never hidden chain-of-thought). A
+recovered worker restores only a compatible task/model/provider/tool identity,
+retains the original run and trace IDs, and resumes after the committed step.
+The checkpoint write and terminal trajectory write use the current job claim,
+so stale workers cannot publish. Deterministic tests cover restoration without
+repeating a completed tool, cancellation before execution, trajectory listing,
+checkpoint replacement and tool-call identity persistence.
+
+Recovery does not provide arbitrary exactly-once semantics for external side
+effects. Ambiguous side-effecting tools require an explicit terminal failure or
+operator policy; deterministic/read-only steps are the supported automatic
+recovery boundary.

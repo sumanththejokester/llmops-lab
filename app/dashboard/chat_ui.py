@@ -124,7 +124,7 @@ def initialize_chat_state() -> None:
     """Initialize Streamlit state required by the Chat UI."""
 
     if "chat_service" not in st.session_state:
-        mode = os.getenv("LLMOPS_EXECUTION_MODE", "embedded").strip().lower()
+        mode = os.getenv("LLMOPS_DASHBOARD_MODE", os.getenv("LLMOPS_EXECUTION_MODE", "embedded")).strip().lower()
         if mode == "api":
             st.session_state.chat_service = ApiChatService()
         elif mode == "embedded":

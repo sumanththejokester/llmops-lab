@@ -1,10 +1,10 @@
-from typing import Any
+from typing import Any, Callable
 import time
 import uuid
 
 from app.agent.config import AgentConfig
 from app.agent.executor import AgentExecutor, ToolExecutionResult
-from app.agent.models import AgentResult, AgentState, AgentStep
+from app.agent.models import AgentResult, AgentState, AgentStep, ToolCall
 from app.agent.parser import AgentResponseParser
 from app.agent.planner import AgentPlanner
 
@@ -25,6 +25,13 @@ class AgentRuntime:
     def run(
         self,
         user_input: str,
+        *,
+        initial_state: dict[str, Any] | None = None,
+        on_step: Callable[[AgentState], None] | None = None,
+        cancelled: Callable[[], bool] | None = None,
+        agent_run_id: str | None = None,
+        agent_trace_id: str | None = None,
+        conversation_id: str | None = None,
         **generation_kwargs: Any,
     ) -> AgentResult:
         if not isinstance(user_input, str):
@@ -33,17 +40,26 @@ class AgentRuntime:
         if not user_input.strip():
             raise ValueError("user_input must not be empty.")
 
-        state = AgentState(input_text=user_input)
-        agent_run_id = str(uuid.uuid4())
-        agent_trace_id = str(uuid.uuid4())
+        state = self._restore_state(user_input, initial_state)
+        agent_run_id = agent_run_id or str(uuid.uuid4())
+        agent_trace_id = agent_trace_id or str(uuid.uuid4())
         started = time.monotonic()
         response_model: str | None = None
         response_provider: str | None = None
+        requested_model: str | None = generation_kwargs.get("model")
+        actual_model: str | None = None
+        finish_reason = None
+        usage = None
         last_generation_run_id: str | None = None
         last_generation_trace_id: str | None = None
 
-        for step_number in range(1, self.config.max_steps + 1):
+        for step_number in range(len(state.steps) + 1, self.config.max_steps + 1):
             if state.finished:
+                break
+
+            if cancelled is not None and cancelled():
+                state.error = "Agent execution cancelled at a safe step boundary."
+                state.metadata["cancelled"] = True
                 break
 
             if time.monotonic() - started >= self.config.timeout_seconds:
@@ -68,7 +84,11 @@ class AgentRuntime:
                 )
 
                 response_model = planner_response.metadata.get("model")
+                requested_model = planner_response.metadata.get("requested_model", requested_model)
+                actual_model = planner_response.metadata.get("actual_model", response_model)
                 response_provider = planner_response.metadata.get("provider")
+                finish_reason = planner_response.metadata.get("finish_reason")
+                usage = planner_response.metadata.get("usage")
                 last_generation_run_id = planner_response.metadata.get("run_id")
                 last_generation_trace_id = planner_response.metadata.get("trace_id")
                 step.metadata.update(
@@ -77,6 +97,10 @@ class AgentRuntime:
                         "agent_trace_id": agent_trace_id,
                         "generation_run_id": last_generation_run_id,
                         "generation_trace_id": last_generation_trace_id,
+                        "requested_model": requested_model,
+                        "actual_model": actual_model,
+                        "finish_reason": finish_reason,
+                        "usage": usage,
                     }
                 )
 
@@ -95,6 +119,9 @@ class AgentRuntime:
                         "content": parsed.final_answer,
                     })
 
+                    if on_step is not None:
+                        on_step(state)
+
                     break
 
                 if parsed.tool_call is not None:
@@ -105,17 +132,21 @@ class AgentRuntime:
                         state.error = step.error
                         break
 
-                    step.tool_call = parsed.tool_call
+                    step.tool_call = ToolCall(
+                        tool_name=parsed.tool_call.tool_name,
+                        arguments=parsed.tool_call.arguments,
+                        call_id=parsed.tool_call.call_id or f"{agent_run_id}:step:{step_number}",
+                    )
 
                     if not self.config.tools_enabled:
                         execution = ToolExecutionResult(
                             success=False,
-                            tool_name=parsed.tool_call.tool_name,
+                            tool_name=step.tool_call.tool_name,
                             error="Tool execution is disabled for this agent.",
                         )
                     else:
                         execution = self.executor.execute(
-                            parsed.tool_call
+                            step.tool_call
                         )
 
                     step.tool_output = execution.output
@@ -128,6 +159,14 @@ class AgentRuntime:
                         "role": "assistant",
                         "content": planner_response.text,
                     })
+
+                    if on_step is not None:
+                        on_step(state)
+
+                    if cancelled is not None and cancelled():
+                        state.error = "Agent execution cancelled between tool calls."
+                        state.metadata["cancelled"] = True
+                        break
 
                     observation = (
                         execution.output
@@ -167,8 +206,83 @@ class AgentRuntime:
                 "last_generation_run_id": last_generation_run_id,
                 "last_generation_trace_id": last_generation_trace_id,
                 "duration_ms": (time.monotonic() - started) * 1000,
+                "checkpoint_version": 1,
+                "agent_config": {
+                    "max_steps": self.config.max_steps,
+                    "max_tool_calls": self.config.max_tool_calls,
+                    "timeout_seconds": self.config.timeout_seconds,
+                    "tools_enabled": self.config.tools_enabled,
+                    "max_tool_output_chars": self.config.max_tool_output_chars,
+                },
+                "enabled_tools": self.executor.tool_registry.list(),
+                "cancelled": bool(state.metadata.get("cancelled")),
+                "conversation_id": conversation_id,
+                "requested_model": requested_model,
+                "actual_model": actual_model or response_model,
+                "finish_reason": finish_reason,
+                "usage": usage,
             },
         )
+
+    @staticmethod
+    def _restore_state(user_input: str, snapshot: dict[str, Any] | None) -> AgentState:
+        if not snapshot:
+            return AgentState(input_text=user_input)
+        if snapshot.get("input_text") != user_input:
+            raise ValueError("Agent checkpoint input does not match the submitted task.")
+        state = AgentState(
+            input_text=user_input,
+            messages=list(snapshot.get("messages", [])),
+            finished=bool(snapshot.get("finished", False)),
+            final_output=snapshot.get("final_output"),
+            error=snapshot.get("error"),
+            metadata=dict(snapshot.get("metadata", {})),
+        )
+        for raw in snapshot.get("steps", []):
+            tool = raw.get("tool_call")
+            state.steps.append(AgentStep(
+                step_number=int(raw["step_number"]),
+                input_text=raw.get("input_text"),
+                model_output=raw.get("model_output"),
+                tool_call=ToolCall(**tool) if tool else None,
+                tool_output=raw.get("tool_output"),
+                error=raw.get("error"),
+                started_at=AgentRuntime._parse_datetime(raw.get("started_at")),
+                ended_at=AgentRuntime._parse_datetime(raw.get("ended_at")) if raw.get("ended_at") else None,
+                metadata=dict(raw.get("metadata", {})),
+            ))
+        return state
+
+    @staticmethod
+    def _parse_datetime(value):
+        from datetime import datetime, timezone
+        if isinstance(value, datetime):
+            return value
+        if value:
+            return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return datetime.now(timezone.utc)
+
+    @staticmethod
+    def snapshot(state: AgentState) -> dict[str, Any]:
+        return {
+            "input_text": state.input_text,
+            "messages": state.messages,
+            "finished": state.finished,
+            "final_output": state.final_output,
+            "error": state.error,
+            "metadata": state.metadata,
+            "steps": [{
+                "step_number": step.step_number,
+                "input_text": step.input_text,
+                "model_output": step.model_output,
+                "tool_call": ({"tool_name": step.tool_call.tool_name, "arguments": step.tool_call.arguments, "call_id": step.tool_call.call_id} if step.tool_call else None),
+                "tool_output": step.tool_output,
+                "error": step.error,
+                "started_at": step.started_at.isoformat(),
+                "ended_at": step.ended_at.isoformat() if step.ended_at else None,
+                "metadata": step.metadata,
+            } for step in state.steps],
+        }
 
     def _tool_call_count(self, state: AgentState) -> int:
         return sum(

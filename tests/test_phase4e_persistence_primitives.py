@@ -22,9 +22,14 @@ def test_artifact_store_persists_metadata_when_database_is_configured(tmp_path):
     from app.persistence.models import ArtifactRow, Base
     db = Database(Settings(database_url=f"sqlite:///{tmp_path / 'artifact.db'}"))
     Base.metadata.create_all(db.engine)
-    artifact = LocalArtifactStore(tmp_path / "files", database=db).put_bytes(b"x", content_type="text/plain")
+    store = LocalArtifactStore(tmp_path / "files", database=db)
+    artifact = store.put_bytes(b"x", content_type="text/plain")
     with db.session() as session:
         assert session.get(ArtifactRow, artifact.artifact_id).content_sha256 == artifact.content_sha256
+    assert store.metadata(artifact.artifact_id).relative_path == artifact.relative_path
+    assert store.reconcile()["missing_files"] == []
+    store.path(artifact.relative_path).unlink()
+    assert artifact.relative_path in store.reconcile()["missing_files"]
 
 
 def test_trace_repository_persists_ordered_events_and_redacts_sensitive_metadata(tmp_path):

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import Field
 
 from app.api.dependencies import ApplicationContainer, get_container
@@ -18,6 +18,7 @@ class AgentRunRequest(ApiModel):
     provider: str | None = None
     options: GenerationOptions = Field(default_factory=GenerationOptions)
     allowed_tools: list[str] | None = None
+    conversation_id: str | None = None
 
 
 class AgentRunResponse(ApiModel):
@@ -59,6 +60,7 @@ def run_agent(
         payload.task,
         model=payload.model,
         provider=payload.provider,
+        conversation_id=payload.conversation_id,
         **payload.options.model_dump(exclude_none=True),
     )
     response = AgentRunResponse(
@@ -113,17 +115,19 @@ def submit_agent_job(
 def get_agent_run(run_id: str, request: Request):
     result = request.app.state.agent_runs.get(run_id)
     if result is None:
+        database = getattr(getattr(request.app.state, "container", None), "database", None)
+        if database is not None:
+            from app.persistence.execution_repositories import SqlAgentTrajectoryRepository
+            result = SqlAgentTrajectoryRepository(database).get(run_id)
+    if result is None:
         raise HTTPException(status_code=404, detail="Agent run not found.")
+    if isinstance(result, dict):
+        return result
     return {
-        "run_id": result.run_id,
-        "trace_id": result.trace_id,
-        "success": result.success,
-        "output": result.output,
-        "error": result.error,
-        "model": result.model,
-        "provider": result.provider,
-        "steps": [asdict(step) for step in result.steps],
-        "metadata": result.metadata,
+        "run_id": result.run_id, "trace_id": result.trace_id,
+        "success": result.success, "output": result.output,
+        "error": result.error, "model": result.model, "provider": result.provider,
+        "steps": [asdict(step) for step in result.steps], "metadata": result.metadata,
     }
 
 
@@ -131,7 +135,14 @@ def get_agent_run(run_id: str, request: Request):
 def get_agent_trajectory(run_id: str, request: Request):
     result = request.app.state.agent_runs.get(run_id)
     if result is None:
+        database = getattr(getattr(request.app.state, "container", None), "database", None)
+        if database is not None:
+            from app.persistence.execution_repositories import SqlAgentTrajectoryRepository
+            result = SqlAgentTrajectoryRepository(database).get(run_id)
+    if result is None:
         raise HTTPException(status_code=404, detail="Agent run not found.")
+    if isinstance(result, dict):
+        return {"run_id": result["run_id"], "trace_id": result.get("trace_id"), "input_text": result.get("input_text"), "final_output": result.get("output"), "success": result.get("success", False), "step_count": len(result.get("steps", [])), "tool_call_count": sum(1 for step in result.get("steps", []) if step.get("tool_name")), "tool_failure_count": sum(1 for step in result.get("steps", []) if step.get("status") == "failed"), "steps": result.get("steps", []), "error": result.get("error")}
     trajectory = AgentTrajectory.from_agent_result(result)
     return {
         "run_id": run_id, "trace_id": result.trace_id, "input_text": trajectory.input_text,
@@ -140,6 +151,16 @@ def get_agent_trajectory(run_id: str, request: Request):
         "tool_failure_count": trajectory.tool_failure_count,
         "steps": [asdict(step) for step in trajectory.steps], "error": trajectory.error,
     }
+
+
+@router.get("/runs")
+def list_agent_runs(request: Request, limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
+    database = getattr(getattr(request.app.state, "container", None), "database", None)
+    if database is not None:
+        from app.persistence.execution_repositories import SqlAgentTrajectoryRepository
+        return SqlAgentTrajectoryRepository(database).list(limit=limit, offset=offset)
+    items = list(request.app.state.agent_runs.values())[offset:offset + limit]
+    return {"items": [{"run_id": item.run_id, "trace_id": item.trace_id, "success": item.success, "output": item.output, "error": item.error} for item in items], "total": len(request.app.state.agent_runs), "limit": limit, "offset": offset}
 
 
 class AgentEvaluationRequest(ApiModel):

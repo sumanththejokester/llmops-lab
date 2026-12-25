@@ -28,6 +28,9 @@ st.set_page_config(
     layout="wide",
 )
 
+dashboard_mode = os.getenv("LLMOPS_DASHBOARD_MODE", "embedded").lower()
+api_dashboard = ApiAgentService() if dashboard_mode == "api" else None
+
 with st.sidebar:
     st.title("🧪 LLMOps Lab")
 
@@ -51,8 +54,25 @@ with st.sidebar:
 
     st.caption("Local LLMOps Platform")
     
-runs = load_runs()
-routing_summary = get_routing_summary()
+if dashboard_mode == "api":
+    try:
+        api_runs = api_dashboard.runs()
+        runs = api_runs.get("items", [])
+        routing_decision = api_dashboard.route()
+        models_payload = api_dashboard.models()
+        routing_summary = {"decision": routing_decision, "routes": models_payload.get("items", [])}
+    except ApiClientError as exc:
+        runs = []
+        routing_summary = {"decision": {"model": "unavailable", "provider": "unavailable", "reason": str(exc)}, "routes": []}
+        st.warning(f"API mode unavailable: {exc}")
+    try:
+        api_jobs = api_dashboard.jobs()
+    except ApiClientError:
+        api_jobs = []
+else:
+    runs = load_runs()
+    routing_summary = get_routing_summary()
+    api_jobs = []
 agent_evaluation = load_agent_evaluation()
 judge_cases = load_judge_calibration()
 judge_summary = summarize_judge_calibration(judge_cases)
@@ -459,7 +479,6 @@ if page == "Agents":
 
     # API mode is explicit and never falls back to embedded inference after
     # an API error.  Embedded mode preserves the existing local workflow.
-    dashboard_mode = os.getenv("LLMOPS_DASHBOARD_MODE", "embedded").lower()
     st.subheader("Interactive Agent Workspace")
     agent_task = st.text_area("Task", key="agent_task", placeholder="Ask the agent to perform a bounded local task.")
     if st.button("Run agent", disabled=not bool(agent_task.strip()), key="run_agent"):
@@ -672,14 +691,13 @@ if page == "Routing":
     for route in routes:
         route_rows.append(
             {
-                "Model": route["model"],
-                "Provider": route["provider"],
-                "Priority": route["priority"],
-                "Enabled": route["enabled"],
-                "Quality Score": route["quality_score"],
-                "Expected Latency (ms)": route[
-                    "expected_latency_ms"
-                ],
+                "Model": route.get("model", "unknown"),
+                "Provider": route.get("provider", "unknown"),
+                "Priority": route.get("priority", route.get("metadata", {}).get("priority")),
+                "Enabled": route.get("enabled", True),
+                "Free Eligible": route.get("free_eligibility", route.get("eligibility_verified", "unknown")),
+                "Quality Score": route.get("quality_score", route.get("metadata", {}).get("quality_score")),
+                "Expected Latency (ms)": route.get("expected_latency_ms", route.get("metadata", {}).get("expected_latency_ms")),
             }
         )
 

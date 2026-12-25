@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path, PurePosixPath
 import re
 from uuid import uuid4
+from sqlalchemy import select
 
 
 @dataclass(frozen=True)
@@ -66,4 +67,41 @@ class LocalArtifactStore:
         return self.path(relative_path).read_bytes()
 
     def delete(self, relative_path: str) -> None:
-        self.path(relative_path).unlink(missing_ok=False)
+        candidate = self.path(relative_path)
+        candidate.unlink(missing_ok=False)
+        if self.database is not None:
+            from app.persistence.models import ArtifactRow
+            with self.database.session() as session:
+                row = session.scalar(select(ArtifactRow).where(ArtifactRow.relative_path == relative_path))
+                if row is not None:
+                    session.delete(row)
+
+    def metadata(self, artifact_id: str) -> Artifact | None:
+        if self.database is None:
+            return None
+        from app.persistence.models import ArtifactRow
+        with self.database.session() as session:
+            row = session.get(ArtifactRow, artifact_id)
+            if row is None:
+                return None
+            return Artifact(row.artifact_id, row.relative_path, row.content_sha256, row.content_type, row.size_bytes)
+
+    def reconcile(self, *, owner_type: str | None = None, owner_id: str | None = None, max_items: int = 100) -> dict[str, list[str]]:
+        """Report bounded filesystem/metadata drift; never deletes during reconciliation."""
+        if self.database is None:
+            return {"missing_files": [], "untracked_files": []}
+        from app.persistence.models import ArtifactRow
+        with self.database.session() as session:
+            query = select(ArtifactRow)
+            if owner_type is not None:
+                query = query.where(ArtifactRow.owner_type == owner_type)
+            if owner_id is not None:
+                query = query.where(ArtifactRow.owner_id == owner_id)
+            rows = session.scalars(query.limit(max_items)).all()
+            known = {row.relative_path for row in rows}
+            missing = [row.relative_path for row in rows if not self.path(row.relative_path).is_file()]
+        tracked_root = self.root / "artifacts"
+        untracked = []
+        if tracked_root.exists():
+            untracked = [path.relative_to(self.root).as_posix() for path in tracked_root.rglob("*") if path.is_file() and path.relative_to(self.root).as_posix() not in known][:max_items]
+        return {"missing_files": missing, "untracked_files": untracked}

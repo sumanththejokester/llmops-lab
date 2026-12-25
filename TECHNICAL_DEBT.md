@@ -238,3 +238,22 @@ assistant answer was published. The first request exposed the null-content gap
 and was followed by the deterministic fix. Groq free entitlement and Ollama GPU inference remain
 blocked external conditions. Broader Phase 4E debt remains tracked in its
 existing rows and is not closed by this provider-contract milestone.
+
+## 2026-12-26 Closure C-F debt audit
+
+- **Closed with evidence:** durable agent safe-boundary snapshots, compatible
+  restore, stable tool-call identity, trajectory retrieval/listing and stale
+  checkpoint publication fencing; shared API-mode catalog/runs/jobs/agent
+  clients; PostgreSQL conversation row locking; artifact metadata inspection
+  and non-destructive reconciliation. Focused tests and the full deterministic
+  suite are recorded in `STATE.md` and `PHASE4E_ACCEPTANCE.md`.
+- **Still open, not silently deferred:** complete browser/AppTest page
+  regression (DASH/FINAL-002); Groq account-specific free entitlement and
+  Ollama GPU runtime (external blockers); cross-store atomicity and broad load
+  testing (DIST/PERSIST/PERF); arbitrary exactly-once external agent side
+  effects; production authentication/sandboxing, which remain outside this
+  phase. Each remains assigned to its existing issue/target phase.
+- **Closure evidence:** full deterministic `1121 passed, 17 deselected, 2
+  warnings in 157.42s`; infrastructure status reported PostgreSQL, Alembic
+  head, Qdrant, Redis, API, worker and Streamlit readiness. No paid or new
+  hosted request was used.

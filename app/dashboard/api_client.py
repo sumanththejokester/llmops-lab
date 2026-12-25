@@ -195,8 +195,39 @@ class ApiAgentService:
     def tools(self):
         return self._request("GET", "/api/v1/agents/tools").get("tools", [])
 
-    def run(self, task: str, *, model=None, provider=None):
-        return self._request("POST", "/api/v1/agents/runs", json={"task": task, "model": model, "provider": provider})
+    def run(self, task: str, *, model=None, provider=None, allowed_tools=None, conversation_id=None):
+        return self._request("POST", "/api/v1/agents/runs", json={"task": task, "model": model, "provider": provider, "allowed_tools": allowed_tools, "conversation_id": conversation_id})
+
+    def submit_job(self, task: str, *, model=None, provider=None, allowed_tools=None, conversation_id=None, idempotency_key=None):
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+        return self._request("POST", "/api/v1/agents/runs/jobs", headers=headers, json={"task": task, "model": model, "provider": provider, "allowed_tools": allowed_tools, "conversation_id": conversation_id})
+
+    def get_run(self, run_id):
+        return self._request("GET", f"/api/v1/agents/runs/{run_id}")
+
+    def trajectory(self, run_id):
+        return self._request("GET", f"/api/v1/agents/runs/{run_id}/trajectory")
+
+    def history(self, limit=50, offset=0):
+        return self._request("GET", "/api/v1/agents/runs", params={"limit": limit, "offset": offset})
+
+    def jobs(self):
+        return self._request("GET", "/api/v1/jobs").get("items", [])
+
+    def job(self, job_id):
+        return self._request("GET", f"/api/v1/jobs/{job_id}")
+
+    def cancel_job(self, job_id):
+        return self._request("POST", f"/api/v1/jobs/{job_id}/cancel")
+
+    def models(self, refresh=False):
+        return self._request("GET", "/api/v1/models", params={"refresh": refresh})
+
+    def runs(self, limit=100, offset=0):
+        return self._request("GET", "/api/v1/runs", params={"limit": limit, "offset": offset})
+
+    def route(self, prompt="Explain what LLMOps is.", **constraints):
+        return self._request("POST", "/api/v1/routing/decisions", json={"prompt": prompt, **constraints})
 
     def close(self):
         self.client.close()

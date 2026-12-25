@@ -258,3 +258,30 @@ def test_runtime_forwards_model_and_provider_overrides():
     assert result.success is True
     assert gateway.calls[0]["model"] == "conversation-model"
     assert gateway.calls[0]["provider"] == "conversation-provider"
+
+
+def test_runtime_checkpoint_restore_does_not_repeat_completed_tool():
+    runtime, gateway = build_runtime([
+        'TOOL_CALL {"tool_name": "echo", "arguments": {"value": "once"}}',
+        "FINAL Recovered.",
+    ], tools=[EchoTool()])
+    snapshots = []
+    first = runtime.run("Recover me", on_step=lambda state: snapshots.append(AgentRuntime.snapshot(state)))
+    assert first.success is True
+    assert len(snapshots) == 2
+
+    resumed_runtime, resumed_gateway = build_runtime(["FINAL Recovered."] , tools=[EchoTool()])
+    resumed = resumed_runtime.run("Recover me", initial_state=snapshots[0], agent_run_id=first.run_id, agent_trace_id=first.trace_id)
+    assert resumed.success is True
+    assert resumed.output == "Recovered."
+    assert resumed.tool_call_count == 1
+    assert len(resumed_gateway.calls) == 1
+    assert first.run_id == resumed.run_id
+
+
+def test_runtime_cancellation_is_not_a_successful_answer():
+    runtime, _ = build_runtime(["FINAL Should not run."])
+    result = runtime.run("Cancel me", cancelled=lambda: True)
+    assert result.success is False
+    assert result.output is None
+    assert result.metadata["cancelled"] is True

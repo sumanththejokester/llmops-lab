@@ -61,7 +61,7 @@ def _pipeline(container):
     )
 
 
-def execute_operation(operation_type: str, payload: dict[str, Any], container, progress=None, cancelled=None, *, checkpoint_repository=None, checkpoint_job_id: str | None = None, checkpoint_attempt_number: int = 1) -> dict[str, Any]:
+def execute_operation(operation_type: str, payload: dict[str, Any], container, progress=None, cancelled=None, *, checkpoint_repository=None, checkpoint_job_id: str | None = None, checkpoint_attempt_number: int = 1, claim=None) -> dict[str, Any]:
     if operation_type not in SUPPORTED_OPERATIONS:
         raise ValueError(f"Unsupported durable operation: {operation_type}")
     checkpoint_context = None
@@ -157,10 +157,40 @@ def execute_operation(operation_type: str, payload: dict[str, Any], container, p
         return {"result": _plain(result)}
     if operation_type == "agent":
         from app.api.routes.agents import AgentRunRequest
+        from app.agent.runtime import AgentRuntime
+        from uuid import uuid4
         request = AgentRunRequest.model_validate(payload)
         allowed = request.allowed_tools
         if allowed is not None and not set(allowed).issubset(set(container.agent_runtime.executor.tool_registry.list())):
             raise PermissionError("Requested tools are not enabled by server policy.")
-        result = container.agent_runtime.run(request.task, model=request.model, provider=request.provider, **request.options.model_dump(exclude_none=True))
+        initial_state = None
+        agent_run_id = str(uuid4())
+        agent_trace_id = str(uuid4())
+        checkpoint_identity = checkpoint_repository.identity({"task": request.task, "model": request.model, "provider": request.provider, "conversation_id": request.conversation_id, "options": request.options.model_dump(exclude_none=True), "tools": sorted(allowed or container.agent_runtime.executor.tool_registry.list())}) if checkpoint_repository is not None else None
+        if checkpoint_repository is not None and checkpoint_job_id:
+            checkpoint = checkpoint_repository.get_latest(checkpoint_job_id, "agent", "agent")
+            if checkpoint is not None:
+                if checkpoint.get("identity") != checkpoint_identity:
+                    raise ValueError("Agent checkpoint is incompatible with the submitted configuration.")
+                initial_state = checkpoint.get("state")
+                agent_run_id = checkpoint.get("run_id")
+                agent_trace_id = checkpoint.get("trace_id")
+        def checkpoint_step(state):
+            if checkpoint_repository is not None and checkpoint_job_id:
+                checkpoint_repository.put_latest(
+                    checkpoint_job_id, "agent", "agent",
+                    {"task": request.task, "model": request.model, "provider": request.provider, "conversation_id": request.conversation_id, "options": request.options.model_dump(exclude_none=True), "tools": sorted(allowed or container.agent_runtime.executor.tool_registry.list())},
+                    {"identity": checkpoint_identity, "state": AgentRuntime.snapshot(state), "run_id": agent_run_id, "trace_id": agent_trace_id},
+                    checkpoint_attempt_number,
+                    claim=claim,
+                )
+        result = container.agent_runtime.run(
+            request.task, model=request.model, provider=request.provider,
+            initial_state=initial_state, agent_run_id=agent_run_id,
+            agent_trace_id=agent_trace_id, on_step=checkpoint_step,
+            conversation_id=request.conversation_id,
+            cancelled=cancelled,
+            **request.options.model_dump(exclude_none=True),
+        )
         return {"run_id": result.run_id, "trace_id": result.trace_id, "success": result.success, "output": result.output, "error": result.error, "model": result.model, "provider": result.provider, "steps": [_plain(step) for step in result.steps], "metadata": result.metadata}
     raise ValueError(f"Unsupported durable operation: {operation_type}")

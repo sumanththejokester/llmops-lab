@@ -32,7 +32,7 @@ def initialize_rag_state() -> None:
     """Initialize persistent RAG chat state."""
 
     if "rag_chat_service" not in st.session_state:
-        mode = os.getenv("LLMOPS_EXECUTION_MODE", "embedded").strip().lower()
+        mode = os.getenv("LLMOPS_DASHBOARD_MODE", os.getenv("LLMOPS_EXECUTION_MODE", "embedded")).strip().lower()
         st.session_state.rag_chat_service = ApiRAGChatService() if mode == "api" else RAGChatService()
 
     if "rag_service" not in st.session_state:

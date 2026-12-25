@@ -44,3 +44,12 @@ Use the specific test file relevant to the change first. Then run `python -m pyt
 
 ## Definition of done
 Code and focused tests pass; actual test output recorded; no secrets or unrelated changes; known limitations documented; architecture boundaries preserved; STATE updated; ROADMAP acceptance criteria checked only with evidence. Ask before a commit/push. Keep documentation concise except LEARNING, which is intentionally a deep reference.
+
+## Phase 4E closure operating note
+
+Durable agent checkpoints are safe-boundary snapshots only. Preserve the
+existing ownership token/generation when adding worker publication, and never
+claim arbitrary exactly-once external tool execution. Dashboard API mode must
+use shared clients and surface backend failures without silently creating an
+embedded service. Record deterministic and real-infrastructure evidence
+separately in the Phase 4E acceptance documents.

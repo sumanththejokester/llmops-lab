@@ -377,3 +377,19 @@ executes only compatible missing cases. This is database publication fencing,
 not exactly-once external provider execution. Adaptive red-team loops do not
 claim arbitrary mid-loop recovery because their complete mutable state and
 side effects cannot be reconstructed safely.
+
+## Phase 4E Closure C-F additions
+
+Durable agents use the existing job ownership lease and case checkpoint tables.
+Each committed step stores a bounded observable snapshot and a configuration
+fingerprint. A compatible retry restores state at a safe boundary and
+preserves execution/trace identity; stale ownership cannot publish a checkpoint
+or terminal trajectory. External side effects remain at-least-once or operator
+recovery boundaries, never an unqualified exactly-once claim.
+
+The dashboard has shared API-mode adapters for catalog, routing, runs, jobs and
+agent trajectories. API mode is explicit and errors are surfaced; embedded mode
+remains a separate local workflow. PostgreSQL conversation writes lock the
+conversation row before replacing ordered messages. Artifact publication is
+filesystem-atomic, metadata is authoritative for ownership/hash/size/type, and
+reconciliation reports missing or untracked files without deleting them.
