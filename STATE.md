@@ -197,3 +197,12 @@ Update this file with date, changed files, test output, unresolved risks and exa
 - Deterministic focused evidence: durable job/API tests `16 passed, 3 deselected, 2 warnings in 15.56s`. Final deterministic suite after Phase 4D changes: `1093 passed, 17 deselected, 2 warnings in 94.86s`. Combined PostgreSQL/Qdrant/Redis/durable integration: `11 passed, 10 deselected, 2 warnings in 118.54s`.
 - Limitations: provider-side exactly-once execution is not possible to claim; full per-case checkpoint reuse for every domain runner, complete durable result/trajectory persistence, controlled PostgreSQL/Qdrant repair, dashboard integration and distributed observability remain Phase 4E or later.
 - Phase 4D implementation commit: `285149c`; final technical-debt evidence is recorded in the follow-up documentation commit after this checkpoint.
+
+### 2026-12-25 Phase 4E implementation checkpoint
+
+- Starting state: clean `master` at `02977b5edf3bac511a13e24da74e9487a42b4240`, matching `origin/master`; no private data or credentials were staged.
+- Implemented model discovery/catalog refresh, failure taxonomy, Alembic `0004`–`0006`, trace/artifact/agent/checkpoint/result repositories, scoped vector repair and explicit Agents API mode.
+- Verification: focused discovery/failure/API `21 passed`; trace/artifact/gateway persistence `16 passed`; reconciliation `13 passed`; execution repositories `20 passed, 4 skipped`; dashboard/API `17 passed`; operation results `9 passed`; deterministic `1104 passed, 17 deselected, 2 warnings in 98.59s`; diff check and compileall passed.
+- Real read-only evidence: loopback probes succeeded for PostgreSQL 5432, Qdrant 6333, Redis 6379 and Ollama 11434. `/api/tags` returned `qwen3:8b`, `llama3.2:3b`, `qwen3:4b` with metadata. No generation or hosted request was made.
+- Remaining risks: hosted eligibility/quota, isolated PostgreSQL migration upgrade and API/worker restart acceptance were not rerun; historical migration, complete dashboard matrix, full checkpoint wiring, provider interruption and GPU inference remain open or blocked.
+- Next single action: review and stage only intended Phase 4E files, then commit and push after confirming no secrets or runtime artifacts are included.

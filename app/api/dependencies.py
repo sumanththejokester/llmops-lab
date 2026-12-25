@@ -8,6 +8,7 @@ from fastapi import Request
 from app.agent.factory import build_agent_runtime
 from app.chat.service import ChatService
 from app.models.catalog import ModelCatalog, build_model_catalog
+from app.models.discovery import OllamaDiscovery
 from app.models.factory import build_model_gateway
 from app.models.router_service import ModelRouter
 from app.datasets.registry import DatasetRegistry
@@ -38,6 +39,7 @@ class ApplicationContainer:
     conversation_lock: RLock = field(default_factory=RLock)
     database: Database | None = None
     coordination: CoordinationBackend | None = None
+    ollama_discovery: OllamaDiscovery | None = None
 
     def initialize(self) -> None:
         if settings.persistence_backend not in {"file", "postgresql"}:
@@ -71,6 +73,16 @@ class ApplicationContainer:
             self.dataset_registry = DatasetRegistry(
                 repository=(SqlDatasetRepository(self.database) if self.database is not None else None)
             )
+
+    def refresh_model_catalog(self):
+        """Refresh local discovery while preserving configured policy routes."""
+        if self.ollama_discovery is None:
+            self.ollama_discovery = OllamaDiscovery(settings.ollama_host)
+        self.catalog = build_model_catalog(
+            discovery=self.ollama_discovery, refresh_discovery=True
+        )
+        self.router = ModelRouter(self.catalog.to_registry())
+        return self.catalog
 
     def close(self) -> None:
         if self.database is not None:

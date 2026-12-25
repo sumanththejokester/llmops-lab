@@ -153,3 +153,12 @@ coordination layer for quotas, inference permits and cooldowns, not the job
 source of truth. Claiming uses short transactions with `FOR UPDATE SKIP LOCKED`;
 inference runs outside transactions and result publication is fenced by worker
 identity, ownership token and generation.
+
+### Phase 4E implementation checkpoint — 2026-12-25
+
+- Added cached read-only Ollama discovery, catalog refresh, enablement reasons and provider/tool failure taxonomy.
+- Added Alembic revisions `0004`–`0006` for trace/span/event, artifact, agent trajectory/checkpoint and normalized operation-result persistence.
+- Added explicit dry-run/document-scoped Qdrant repair with cache invalidation and incomplete-generation protection.
+- Added explicit API-backed interactive Agents mode with runtime-derived capabilities; embedded mode remains available.
+- Verification: deterministic `1104 passed, 17 deselected, 2 warnings in 98.59s`; read-only loopback probes reached PostgreSQL, Qdrant, Redis and Ollama; Ollama `/api/tags` returned three real model records.
+- Phase 4E is not fully accepted: hosted eligibility, full dashboard matrix, historical importers, isolated Phase 4E migration/restart run, full multi-worker domain concurrency, provider interruption and GPU inference remain unverified or blocked.

@@ -21,12 +21,21 @@ def _model_response(spec) -> ModelResponse:
 
 
 @router.get("", response_model=ModelListResponse)
-def list_models(request: Request, provider: str | None = None):
+def list_models(request: Request, provider: str | None = None, refresh: bool = False):
+    if refresh:
+        request.app.state.container.refresh_model_catalog()
     specs = request.app.state.container.catalog.list(provider=provider)
     return ModelListResponse(
         items=[_model_response(spec) for spec in specs],
         total=len(specs),
     )
+
+
+@router.post("/refresh", response_model=ModelListResponse)
+def refresh_models(request: Request, provider: str | None = None):
+    catalog = request.app.state.container.refresh_model_catalog()
+    specs = catalog.list(provider=provider)
+    return ModelListResponse(items=[_model_response(spec) for spec in specs], total=len(specs))
 
 
 @router.get("/{provider}/{model_id:path}", response_model=ModelResponse)

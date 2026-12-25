@@ -1850,3 +1850,21 @@ running provider calls are not falsely reported as terminated. Expired leases
 are recovered according to attempt limits, but provider-side exactly-once
 execution is not claimed. Full domain result persistence and cross-store
 PostgreSQL/Qdrant repair remain Phase 4E scope.
+
+### Phase 4E verified foundations
+
+Use `GET /api/v1/models?refresh=true` or `POST /api/v1/models/refresh` for
+bounded, read-only Ollama discovery. Installed identifiers, size, digest,
+parameter size, quantization and optional loaded-runtime status are exposed;
+new models remain disabled until configured. Groq/OpenRouter stay free-only
+gated and no live hosted eligibility is claimed.
+
+Apply PostgreSQL revisions with
+`\.venv\Scripts\python.exe -m alembic upgrade head`. Phase 4E adds durable
+traces/spans/events, controlled local artifacts, agent trajectory steps,
+identity-bound case checkpoints and normalized operation results.
+`LLMOPS_DASHBOARD_MODE=api` enables the interactive Agents workspace through
+FastAPI; `embedded` preserves local mode and API failures do not silently
+reroute to embedded inference. Vector repair is dry-run by default and needs
+exact document-scope confirmation. Deterministic checkpoint: **1104 passed,
+17 deselected, 2 warnings**.

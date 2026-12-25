@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.models.groq_provider import GROQ_FREE_MODELS
 from app.models.registry import ModelRegistry
 from app.models.router import ModelRoute
+from app.models.discovery import DiscoveredModel, OllamaDiscovery
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,15 @@ class ModelSpec:
     capabilities: frozenset[str] = field(default_factory=frozenset)
     priority: int = 0
     metadata: dict[str, object] = field(default_factory=dict)
+
+    @property
+    def identity(self) -> tuple[str, str]:
+        return self.provider, self.model
+
+    @property
+    def disabled_reason(self) -> str | None:
+        value = self.metadata.get("disabled_reason")
+        return str(value) if value is not None else None
 
     def to_route(self) -> ModelRoute:
         metadata = {
@@ -101,7 +111,30 @@ class ModelCatalog:
         return ModelCatalog(updated)
 
 
-def build_model_catalog() -> ModelCatalog:
+def _merge_discovery(catalog: ModelCatalog, discovered: list[DiscoveredModel]) -> ModelCatalog:
+    updated: dict[tuple[str, str], ModelSpec] = {spec.identity: spec for spec in catalog.list()}
+    for item in discovered:
+        current = updated.get((item.provider, item.model))
+        metadata = {**(current.metadata if current else {}), **item.metadata()}
+        if current is None:
+            updated[item.provider, item.model] = ModelSpec(
+                provider=item.provider, model=item.model, display_name=f"{item.model} (discovered)",
+                enabled=False, execution="local", capabilities=frozenset(), priority=-100,
+                metadata={**metadata, "disabled_reason": "discovered_not_configured"},
+            )
+        else:
+            updated[item.provider, item.model] = ModelSpec(
+                provider=current.provider, model=current.model, display_name=current.display_name,
+                enabled=current.enabled, execution=current.execution,
+                credential_required=current.credential_required, free_eligibility=current.free_eligibility,
+                eligibility_verified=current.eligibility_verified, capabilities=current.capabilities,
+                priority=current.priority, metadata=metadata,
+            )
+    return ModelCatalog(list(updated.values()))
+
+
+def build_model_catalog(*, discovery: OllamaDiscovery | None = None,
+                        refresh_discovery: bool = False) -> ModelCatalog:
     local_metadata = {
         "quality_score": 0.90,
         "expected_latency_ms": 15000,
@@ -148,6 +181,10 @@ def build_model_catalog() -> ModelCatalog:
             eligibility_verified=False,
             capabilities=frozenset({"chat"}),
             priority=6,
+            metadata={"disabled_reason": (
+                None if settings.groq_api_key and settings.groq_free_eligibility_verified
+                else ("missing_api_key" if not settings.groq_api_key else "free_eligibility_not_verified")
+            )},
         )
         for model in sorted(GROQ_FREE_MODELS)
     )
@@ -166,6 +203,10 @@ def build_model_catalog() -> ModelCatalog:
             eligibility_verified=False,
             capabilities=frozenset({"chat"}),
             priority=5,
+            metadata={"disabled_reason": (
+                None if settings.openrouter_api_key and settings.openrouter_free_eligibility_verified
+                else ("missing_api_key" if not settings.openrouter_api_key else "free_eligibility_not_verified")
+            )},
         )
     )
     specs.append(
@@ -184,4 +225,9 @@ def build_model_catalog() -> ModelCatalog:
             },
         )
     )
-    return ModelCatalog(specs)
+    catalog = ModelCatalog(specs)
+    if discovery is not None:
+        result = discovery.discover(refresh=refresh_discovery)
+        if result.available:
+            catalog = _merge_discovery(catalog, list(result.models))
+    return catalog

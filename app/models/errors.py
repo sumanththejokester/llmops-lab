@@ -39,3 +39,74 @@ class ProviderNetworkError(ProviderError):
 
 class InvalidProviderResponseError(ProviderError):
     """The provider returned an invalid or empty generation response."""
+
+
+class AuthorizationError(ProviderError):
+    """Credentials exist but are not authorized for the requested operation."""
+
+
+class InvalidProviderRequestError(ProviderConfigurationError):
+    """The provider rejected a syntactically valid but semantically invalid request."""
+
+
+class ModelUnavailableError(ProviderError):
+    """A known model is temporarily unavailable at the provider."""
+
+
+class QuotaExhaustedError(RateLimitError):
+    """The provider account quota is exhausted rather than merely burst limited."""
+
+
+class ProviderCooldownError(RateLimitError):
+    """A local/shared cooldown intentionally prevented a provider call."""
+
+
+class RuntimeProviderError(ProviderError):
+    """Provider runtime failed after accepting the request."""
+
+
+class ToolValidationError(ValueError):
+    """A proposed tool action failed schema or policy validation."""
+
+
+class ToolExecutionError(RuntimeError):
+    """An authorized tool could not execute successfully."""
+
+
+class ToolPermissionDenied(PermissionError):
+    """A tool call was rejected by the runtime policy."""
+
+
+class AmbiguousExternalExecution(ProviderError):
+    """The client cannot determine whether an external side effect completed."""
+
+
+class CancellationError(ProviderError):
+    """Execution was cooperatively cancelled; external interruption is not implied."""
+
+
+def classify_failure(exc: BaseException) -> tuple[str, bool]:
+    """Return a stable safe classification and whether retry is appropriate."""
+    mapping = {
+        AuthenticationError: ("authentication", False),
+        AuthorizationError: ("authorization", False),
+        InvalidProviderRequestError: ("invalid_request", False),
+        UnsupportedModelError: ("unsupported_model", False),
+        ModelUnavailableError: ("model_unavailable", True),
+        QuotaExhaustedError: ("quota_exhausted", False),
+        ProviderCooldownError: ("provider_cooldown", True),
+        RateLimitError: ("rate_limit", True),
+        ProviderTimeoutError: ("read_timeout", True),
+        ProviderNetworkError: ("network_failure", True),
+        InvalidProviderResponseError: ("malformed_response", True),
+        RuntimeProviderError: ("runtime_failure", False),
+        ToolValidationError: ("tool_validation", False),
+        ToolPermissionDenied: ("tool_permission_denied", False),
+        ToolExecutionError: ("tool_execution", False),
+        CancellationError: ("cancelled", False),
+        AmbiguousExternalExecution: ("ambiguous_external_execution", False),
+    }
+    for error_type, result in mapping.items():
+        if isinstance(exc, error_type):
+            return result
+    return "application_failure", False

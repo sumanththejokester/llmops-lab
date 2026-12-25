@@ -52,3 +52,7 @@ class SqlRunLogger:
             row.ended_at = getattr(result, "timestamp", None)
             payload = run.to_dict()
             row.metadata_json = {"result": payload.get("result") or {}, **(run.metadata or {})}
+            trace = (run.metadata or {}).get("trace")
+            if isinstance(trace, dict):
+                from app.persistence.trace_repository import SqlTraceRepository
+                SqlTraceRepository.save_in_session(session, trace, run_id=run.run_id)

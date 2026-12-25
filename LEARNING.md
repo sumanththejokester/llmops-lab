@@ -406,3 +406,26 @@ idempotency prevents duplicate submissions, and at-least-once execution still
 requires idempotent operation design. Then state the boundaries: no database
 transaction spans inference, provider calls are not fenced, workers do not
 make MLflow atomic, and exactly-once is not claimed.
+
+## 24. Phase 4E integration patterns implemented
+
+Discovery is a bounded control-plane read separate from inference. The model
+registry uses `(provider, model)` identity and does not mistake a model name,
+zero price or transient availability for capability or entitlement.
+
+Trace, agent, checkpoint and operation-result tables use relational columns
+for identity/status/roles/time and bounded JSON for flexible metrics. Alembic
+revisions `0004`–`0006` are append-only. MLflow remains an external
+projection, not an atomic application store.
+
+The local artifact store hashes bytes, validates media types/suffixes,
+atomically publishes and rejects traversal. Trace writes drop prompt,
+message, content, credential and secret keys. Checkpoint reuse requires a
+matching identity fingerprint; hidden chain-of-thought is not persisted and
+ambiguous side effects are not automatically replayed.
+
+Reconciliation is a bounded plan, not a distributed transaction: PostgreSQL
+is authoritative, Qdrant is derived and Redis retrieval keys are invalidated
+after successful scoped repair. API dashboard mode calls FastAPI and surfaces
+failures; embedded mode is explicit. Runtime tool indicators distinguish
+enabled Calculator/Filesystem from disabled Python and unavailable Browser.

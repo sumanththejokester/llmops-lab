@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.models.errors import (
     AuthenticationError,
+    AuthorizationError,
     InvalidProviderResponseError,
     ProviderConfigurationError,
     ProviderError,
@@ -16,6 +17,7 @@ from app.models.errors import (
     RateLimitError,
     UnsupportedModelError,
     UnsupportedParameterError,
+    classify_failure,
 )
 
 
@@ -101,9 +103,10 @@ async def provider_error_handler(
     exc: ProviderError,
 ) -> JSONResponse:
     status, code = provider_error_status(exc)
+    classification, retryable = classify_failure(exc)
     return JSONResponse(
         status_code=status,
-        content=_payload(request, code, str(exc)),
+        content=_payload(request, code, str(exc), {"classification": classification, "retryable": retryable}),
     )
 
 

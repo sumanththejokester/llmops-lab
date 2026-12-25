@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 
 from app.dashboard.data import load_runs, normalize_run
@@ -18,6 +19,7 @@ from app.dashboard.redteam_data import (
 )
 from app.dashboard.chat_ui import render_chat
 from app.dashboard.rag_chat_ui import render_rag_chat
+from app.dashboard.api_client import ApiAgentService, ApiClientError
 
 
 st.set_page_config(
@@ -455,6 +457,38 @@ if page == "Agents":
         "Agent runtime execution, tool usage, and trajectory evaluation."
     )
 
+    # API mode is explicit and never falls back to embedded inference after
+    # an API error.  Embedded mode preserves the existing local workflow.
+    dashboard_mode = os.getenv("LLMOPS_DASHBOARD_MODE", "embedded").lower()
+    st.subheader("Interactive Agent Workspace")
+    agent_task = st.text_area("Task", key="agent_task", placeholder="Ask the agent to perform a bounded local task.")
+    if st.button("Run agent", disabled=not bool(agent_task.strip()), key="run_agent"):
+        try:
+            if dashboard_mode == "api":
+                client = ApiAgentService()
+                try:
+                    result = client.run(agent_task.strip())
+                finally:
+                    client.close()
+                st.session_state["latest_agent_result"] = result
+            else:
+                from app.agent.factory import build_agent_runtime
+                from app.models.factory import build_model_gateway
+                runtime = build_agent_runtime(build_model_gateway())
+                result = runtime.run(agent_task.strip())
+                st.session_state["latest_agent_result"] = {
+                    "success": result.success, "output": result.output, "error": result.error,
+                    "execution": {"run_id": result.run_id, "trace_id": result.trace_id},
+                }
+        except (ApiClientError, ValueError, RuntimeError) as exc:
+            st.error(str(exc))
+    latest_agent_result = st.session_state.get("latest_agent_result")
+    if latest_agent_result:
+        st.write("Execution status:", "success" if latest_agent_result.get("success") else "failed")
+        st.code(latest_agent_result.get("output") or latest_agent_result.get("error") or "No result.")
+        st.json(latest_agent_result.get("execution", {}))
+    st.caption(f"Execution mode: {dashboard_mode}. API failures are not silently rerouted.")
+
     st.subheader("Agent Overview")
 
     col1, col2, col3, col4 = st.columns(4)
@@ -559,27 +593,21 @@ if page == "Agents":
 
     st.subheader("Agent Capabilities")
 
+    if dashboard_mode == "api":
+        try:
+            api_tools = ApiAgentService().tools()
+        except ApiClientError:
+            api_tools = []
+    else:
+        from app.agent.factory import build_agent_runtime
+        from app.models.factory import build_model_gateway
+        api_tools = build_agent_runtime(build_model_gateway()).executor.tool_registry.list()
     capabilities = [
-        {
-            "Capability": "Tool Calling",
-            "Status": "Implemented",
-        },
-        {
-            "Capability": "Calculator Tool",
-            "Status": "Implemented",
-        },
-        {
-            "Capability": "Python Tool",
-            "Status": "Implemented",
-        },
-        {
-            "Capability": "Filesystem Tool",
-            "Status": "Implemented",
-        },
-        {
-            "Capability": "Browser Tool",
-            "Status": "Implemented",
-        },
+        {"Capability": "Tool Calling", "Status": "Enabled" if api_tools else "Unavailable"},
+        {"Capability": "Calculator Tool", "Status": "Enabled" if "calculator" in api_tools else "Unavailable"},
+        {"Capability": "Python Tool", "Status": "Enabled" if "python" in api_tools else "Disabled by policy"},
+        {"Capability": "Filesystem Tool", "Status": "Enabled" if "filesystem" in api_tools else "Unavailable"},
+        {"Capability": "Browser Tool", "Status": "Enabled" if "browser" in api_tools else "Unavailable"},
         {
             "Capability": "Tool Safety",
             "Status": "Implemented",

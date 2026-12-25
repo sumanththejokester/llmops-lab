@@ -35,6 +35,13 @@ class PersistentDocumentIndexer:
             for chunk in chunks
             if old_chunks.get(chunk.chunk_id) is not None and old_chunks[chunk.chunk_id].content == chunk.content and self.vector_store.contains(chunk.chunk_id)
         }
+        # Mark metadata non-queryable before touching the derived index.  A
+        # failed replacement therefore cannot advertise a ready generation.
+        self.repository.upsert(document, chunks, chunking_hash=signature,
+                               embedding_model=self.embedding_provider.model_name,
+                               embedding_version=embedding_version,
+                               embedding_dimensions=self.embedding_provider.dimensions,
+                               index_status="indexing")
         self.vector_store.delete_document(document.document_id)
         reused_records = []
         missing_chunks = []
@@ -49,7 +56,7 @@ class PersistentDocumentIndexer:
             self.vector_store.add(reused_records)
         if missing_chunks:
             VectorIndexer(self.embedding_provider, self.vector_store).index_chunks(missing_chunks)
-        self.repository.upsert(document, chunks, chunking_hash=signature, embedding_model=self.embedding_provider.model_name, embedding_version=embedding_version, embedding_dimensions=self.embedding_provider.dimensions)
+        self.repository.mark_status(document.document_id, "ready")
         return {"indexed": len(missing_chunks), "reused": len(reused_records), "idempotent": False}
 
     def delete(self, document_id: str) -> None:

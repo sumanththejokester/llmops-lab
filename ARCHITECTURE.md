@@ -323,3 +323,23 @@ flowchart LR
   RAG --> PG[(PostgreSQL metadata)]
   RAG --> Q[(Qdrant vectors)]
 ```
+
+## Phase 4E integration foundations
+
+`OllamaDiscovery` performs bounded, cached `/api/tags` and optional `/api/ps`
+reads. `ModelCatalog` merges metadata with explicit policy using
+`(provider, model)` identity; discovered models are visible but not silently
+enabled. Hosted routes remain gated by credentials and explicit free
+eligibility verification.
+
+PostgreSQL owns durable trace/span/event, agent execution/step,
+case-checkpoint and normalized operation-result records through revisions
+`0004`–`0006`. MLflow remains a tracking projection. New trace writes redact
+prompt/content/credential keys. Local artifacts use hashes, size/type checks,
+resolved-root validation and atomic publication.
+
+Vector repair is explicit and scoped: dry-run first, exact document
+confirmation, bounded records, PostgreSQL-authoritative missing-vector
+rebuild, scoped stale deletion and cache invalidation. Replacement metadata
+is `indexing` until vector publication finishes; cross-store atomicity is not
+claimed.

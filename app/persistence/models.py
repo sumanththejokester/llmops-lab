@@ -191,6 +191,127 @@ class RunRow(Base):
     __table_args__ = (Index("ix_runs_provider_model", "provider", "actual_model"),)
 
 
+class TraceRow(Base):
+    __tablename__ = "traces"
+    trace_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.run_id", ondelete="SET NULL"), index=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[float | None] = mapped_column()
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+
+
+class TraceSpanRow(Base):
+    __tablename__ = "trace_spans"
+    span_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    trace_id: Mapped[str] = mapped_column(ForeignKey("traces.trace_id", ondelete="CASCADE"), nullable=False)
+    parent_span_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[float | None] = mapped_column()
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+    __table_args__ = (Index("ix_trace_spans_trace_started", "trace_id", "started_at"),)
+
+
+class TraceEventRow(Base):
+    __tablename__ = "trace_events"
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    trace_id: Mapped[str] = mapped_column(ForeignKey("traces.trace_id", ondelete="CASCADE"), nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+    __table_args__ = (UniqueConstraint("trace_id", "sequence", name="uq_trace_event_sequence"), Index("ix_trace_events_trace_order", "trace_id", "sequence"),)
+
+
+class ArtifactRow(Base):
+    __tablename__ = "artifacts"
+    artifact_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    relative_path: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    content_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    owner_type: Mapped[str | None] = mapped_column(String(64), index=True)
+    owner_id: Mapped[str | None] = mapped_column(String(128), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+
+
+class AgentExecutionRow(Base):
+    __tablename__ = "agent_executions"
+    execution_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.job_id", ondelete="SET NULL"), index=True)
+    trace_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    input_text: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str | None] = mapped_column(String(80))
+    model: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    final_output: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+
+
+class AgentStepRow(Base):
+    __tablename__ = "agent_steps"
+    step_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    execution_id: Mapped[str] = mapped_column(ForeignKey("agent_executions.execution_id", ondelete="CASCADE"), nullable=False)
+    step_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    tool_name: Mapped[str | None] = mapped_column(String(128))
+    tool_arguments: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
+    tool_output: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JsonType, default=dict, nullable=False)
+    __table_args__ = (UniqueConstraint("execution_id", "step_number", name="uq_agent_step_number"), Index("ix_agent_steps_execution", "execution_id", "step_number"))
+
+
+class CaseCheckpointRow(Base):
+    __tablename__ = "case_checkpoints"
+    checkpoint_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.job_id", ondelete="CASCADE"), nullable=False)
+    operation_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    case_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    identity_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    __table_args__ = (UniqueConstraint("job_id", "operation_type", "case_id", "identity_fingerprint", name="uq_case_checkpoint_identity"), Index("ix_case_checkpoint_lookup", "job_id", "operation_type", "case_id"))
+
+
+class OperationResultRow(Base):
+    """Normalized common envelope for evaluation, benchmark and red-team outputs."""
+    __tablename__ = "operation_results"
+    result_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    operation_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.job_id", ondelete="SET NULL"), index=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    dataset_name: Mapped[str | None] = mapped_column(String(128))
+    dataset_version: Mapped[str | None] = mapped_column(String(64))
+    dataset_hash: Mapped[str | None] = mapped_column(String(64))
+    target_provider: Mapped[str | None] = mapped_column(String(80))
+    target_model: Mapped[str | None] = mapped_column(String(200))
+    judge_provider: Mapped[str | None] = mapped_column(String(80))
+    judge_model: Mapped[str | None] = mapped_column(String(200))
+    attacker_provider: Mapped[str | None] = mapped_column(String(80))
+    attacker_model: Mapped[str | None] = mapped_column(String(200))
+    config_fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
+    trace_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
+    failure_classification: Mapped[str | None] = mapped_column(String(64))
+    result_json: Mapped[dict[str, Any]] = mapped_column(JsonType, default=dict, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (Index("ix_operation_results_type_started", "operation_type", "started_at"),)
+
+
 class DocumentRow(Base):
     __tablename__ = "rag_documents"
     document_id: Mapped[str] = mapped_column(String(128), primary_key=True)

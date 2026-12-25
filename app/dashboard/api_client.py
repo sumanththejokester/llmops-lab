@@ -171,3 +171,32 @@ class ApiRAGChatService:
 
     def close(self):
         self.client.close()
+
+
+class ApiAgentService:
+    """Explicit API-mode agent adapter; failures are surfaced to the page."""
+    def __init__(self, base_url: str | None = None, timeout: float = 60.0):
+        self.base_url = (base_url or os.getenv("LLMOPS_API_BASE_URL", "http://127.0.0.1:8000")).rstrip("/")
+        self.client = httpx.Client(base_url=self.base_url, timeout=timeout)
+
+    def _request(self, method, path, **kwargs):
+        try:
+            response = self.client.request(method, path, **kwargs)
+        except httpx.HTTPError as exc:
+            raise ApiClientError(f"API unavailable at {self.base_url}: {exc}") from exc
+        if response.is_error:
+            try:
+                detail = response.json().get("error", {}).get("message") or response.text
+            except ValueError:
+                detail = response.text
+            raise ApiClientError(f"API request failed ({response.status_code}): {detail}")
+        return response.json() if response.content else None
+
+    def tools(self):
+        return self._request("GET", "/api/v1/agents/tools").get("tools", [])
+
+    def run(self, task: str, *, model=None, provider=None):
+        return self._request("POST", "/api/v1/agents/runs", json={"task": task, "model": model, "provider": provider})
+
+    def close(self):
+        self.client.close()
