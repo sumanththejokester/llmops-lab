@@ -97,9 +97,7 @@ mypy>=1.4.0                            # Static type checker
 pylint>=2.17.0                         # Code quality checker
 
 # Documentation
-sphinx>=7.0.0                          # Documentation generator (optional)
-sphinx-rtd-theme>=1.3.0                # ReadTheDocs theme (optional)
-docutils>=0.23.1                       # Security floor for Sphinx transitive dependency
+docutils>=0.23.1; python_version >= "3.13"  # Patched docs parser where supported
 
 # Debugging & Development
 ipython>=8.14.0                        # Enhanced Python shell
