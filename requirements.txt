@@ -99,6 +99,7 @@ pylint>=2.17.0                         # Code quality checker
 # Documentation
 sphinx>=7.0.0                          # Documentation generator (optional)
 sphinx-rtd-theme>=1.3.0                # ReadTheDocs theme (optional)
+docutils>=0.23.1                       # Security floor for Sphinx transitive dependency
 
 # Debugging & Development
 ipython>=8.14.0                        # Enhanced Python shell
