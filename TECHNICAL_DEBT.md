@@ -9,9 +9,29 @@ the required acceptance and verification evidence when resolved.
 
 | ID | Description | Current behavior | Expected behavior | Root cause | Priority | Target phase | Dependencies | Acceptance criteria | Required verification | Status | Closure evidence / commit |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| P56-CI-001 | Hosted rerun after dependency/Compose fixes | Local clean dependency resolution and Compose config pass; hosted run 51972431050 predates the fix. | Both hosted deterministic and compose-config jobs pass. | Changes are not yet committed/pushed in this checkpoint. | P0 | Phase 5/6 | GitHub push and Actions runner | New run has both jobs green without weakened checks. | `gh run watch` and `gh run view --log-failed`. | IN_PROGRESS | Local evidence: clean pip dry-run, Compose `config --quiet`; hosted rerun pending. |
+| P56-CI-001 | Hosted rerun after dependency/Compose fixes | CI must install reproducibly, run deterministic tests/security checks and validate Compose interpolation. | Both hosted deterministic and compose-config jobs pass. | None after pushed remediation. | P0 | Phase 5/6 | GitHub Actions runner | New run has both jobs green without weakened checks. | `gh run watch` and `gh run view --log-failed`. | RESOLVED | Run `51986292513` passed on commit `ad4b194`; deterministic 2m56s, Compose 8s. Pip-audit has only the documented CVE-specific Pillow exception; CPU torch is separately queried through OSV. |
 | P56-OBS-001 | Prometheus scrape authentication | API metrics are authenticated and return bounded values with a tenant token; existing Prometheus target has no credential injection. | Prometheus scrapes the authenticated API and Grafana displays live values. | Static observability Compose lacks a safe runtime credential file. | P1 | Phase 5/6 | Secret injection and scrape-network policy | Target is up and query returns actual `llmops_api_requests_total`. | Start observability profile, inspect targets/query, verify redaction. | OPEN | â€” |
 | P56-TOOLS-001 | Isolated Python execution backend | Python tool remains disabled; no Docker socket or approved sandbox runtime is exposed to the application. | Non-root, no-network, bounded isolated execution is enabled only with a credible backend. | Safe runtime isolation is not available inside the application deployment. | P1 | Phase 5/6 | Sandbox runtime authority | Benign execution and negative isolation tests pass. | Container/seccomp/resource/cleanup integration tests. | BLOCKED | Precise blocker verified: app containers have no safe execution backend; unsafe in-process exec remains disabled. |
+
+### 2026-12-26 evidence overrides
+
+- `DEP-001` is **RESOLVED**: API, worker, Streamlit, PostgreSQL, Qdrant and
+  Redis images built and the isolated Compose project reached health/readiness;
+  Alembic reported `0009`.
+- `DEP-002` is **RESOLVED**: hosted run `51986292513` passed all deterministic
+  and Compose jobs; no image publishing or public deployment occurred.
+- `DEP-003` remains **IN_PROGRESS**: isolated PostgreSQL backup/restore passed,
+  but scheduled retention/encryption and wall-clock duration evidence remain.
+- `DEP-004` remains **IN_PROGRESS**: isolated Qdrant snapshot recovery passed;
+  application document/index reconciliation remains unverified.
+- `DEP-005` remains **IN_PROGRESS**: PostgreSQL/Qdrant restore and Redis
+  restart recovery passed with synthetic data; RPO/RTO durations were not
+  instrumented.
+- `DEP-006` remains **IN_PROGRESS**: the runbook and technical drill exist;
+  broader application post-restore checks remain open.
+- `DEP-007` is **RESOLVED**: hosted pip-audit passed with only the documented
+  CVE-specific Pillow exception, and CPU-only torch is separately checked via
+  OSV with an explicitly unverified result classification.
 
 ## Status and priority conventions
 
@@ -254,7 +274,7 @@ existing rows and is not closed by this provider-contract milestone.
 - `SEC-004` browser/SSRF: **IN_PROGRESS** — URL validator blocks private/metadata destinations; no backend is enabled and redirect integration is pending.
 - `SEC-005` audit/observability: **IN_PROGRESS** — auth audit, bounded metrics and optional request spans exist; collector/exporter and tamper-evident retention are unverified.
 - `DEP-001` container deployment: **IN_PROGRESS** — non-root images and isolated Compose exist; build/startup not executed in this checkpoint.
-- `DEP-002` CI: **IN_PROGRESS** — deterministic/security/compile/Compose workflow configured; hosted execution/scanner findings unverified.
+- `DEP-002` CI: **RESOLVED** — hosted run `51986292513` passed deterministic tests, compile, pip-audit with the narrow documented Pillow exception, OSV CPU-torch audit and Compose config.
 - `DEP-003/004` backup and DR: **IN_PROGRESS** — explicit scripts and runbook exist; synthetic restore and measured recovery remain pending.
 
 ## 2026-12-26 Closure C-F debt audit

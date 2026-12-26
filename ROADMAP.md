@@ -219,6 +219,6 @@ dashboard and historical-import evidence. Phase 5 has not started.
 - [x] Chat tenant ownership and two-tenant negative access test.
 - [x] Request hardening, bounded metrics, optional OpenTelemetry, SSRF validation and high-risk tool fail-closed policy.
 - [x] Non-root Docker images, isolated Compose deployment, CI workflow, optional Prometheus/Grafana and backup/DR tooling.
-- [ ] Full resource-wide tenant audit, hosted CI rerun, credentialed Prometheus scrape and isolated Python sandbox remain unverified.
+- [ ] Full resource-wide tenant audit, credentialed Prometheus scrape and isolated Python sandbox remain unverified; hosted CI rerun passed as `51986292513`.
 - [x] Actual phase56 image build/deployment, PostgreSQL restore, Qdrant snapshot recovery and Redis restart recovery were verified with synthetic data on 2026-12-26.
-\n+The 2026-12-26 Phase 5/6 continuation is conditional. RAG object access and local/durable job ownership now have focused two-tenant SQLite evidence, and operation-result ownership has forward migration 0009. Docker Desktop's Linux engine was unavailable for PostgreSQL/Qdrant/Redis, Compose, observability and restore verification; see PHASE5_6_ACCEPTANCE.md.
+The 2026-12-26 Phase 5/6 continuation is conditional: isolated deployment, migration, backup/restore and Redis recovery are verified, while the broad tenant matrix, credentialed Prometheus scrape, Python sandbox and browser transport remain open.

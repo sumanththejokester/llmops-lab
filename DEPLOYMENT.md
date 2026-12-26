@@ -23,4 +23,4 @@ The deployment fix includes explicit API/worker entrypoints, a writable
 non-root `/app/data`, and a non-internal backend network because Docker Desktop
 does not publish ports from an `internal` network. Production deployments must
 add egress policy/firewall controls appropriate to their environment.
-\n+The 2026-12-26 Phase 5/6 continuation is conditional. RAG object access and local/durable job ownership now have focused two-tenant SQLite evidence, and operation-result ownership has forward migration 0009. Docker Desktop's Linux engine was unavailable for PostgreSQL/Qdrant/Redis, Compose, observability and restore verification; see PHASE5_6_ACCEPTANCE.md.
+Hosted CI run `51986292513` also passed the deterministic dependency/security gate and Compose configuration validation. Deployment acceptance remains conditional on the open tenant and observability items in `PHASE5_6_ACCEPTANCE.md`.

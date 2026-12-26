@@ -3,13 +3,15 @@
 ## Checkpoint and evidence
 
 Updated 2026-12-26 after CI and isolated Phase 5/6 infrastructure verification.
-The confirmed CI dependency and Compose interpolation defects are fixed locally:
+The confirmed CI dependency and Compose interpolation defects are fixed:
 standard-library entries and unavailable `bleurt`/`notebooks` distributions were
 removed, CPU-only PyTorch is constrained, and CI supplies synthetic validation
 secrets. A clean Docker build produced API, worker and dashboard images; the
 isolated Compose project reached API/worker/Streamlit readiness, Alembic 0009,
 JWT bootstrap, authenticated models, PostgreSQL restore, Qdrant snapshot/recovery
-and Redis AOF restart evidence. Hosted CI rerun/push remains pending this commit.
+and Redis AOF restart evidence. Hosted CI run `51986292513` passed on commit
+`ad4b194`, including deterministic tests, pip-audit with the approved narrow
+Pillow exception, OSV CPU-torch verification and Compose validation.
 Updated 2026-12-24 after implementation and deterministic validation. The working tree contains prior uncommitted provider/agent changes plus this checkpoint's generation-contract, catalog, limiter/retry, parser, Chat failure, test-classification, and documentation changes. No real hosted model/API request was made. Groq account entitlement and exact quotas remain unverified.
 
 ## Resume here
@@ -349,8 +351,20 @@ durability and hosted entitlement remain explicitly open or blocked.
   focus passed `17 passed, 2 warnings in 24.25s`; auth passed `4 passed, 2
   warnings in 17.13s`; Alembic reached `0009_phase5_resource_ownership (head)`;
   compileall and diff check passed.
-- Docker commands failed because the Docker Desktop Linux engine pipe was
-  absent. No claims are made for Compose, image builds, real PostgreSQL/Qdrant/
-  Redis isolation, Prometheus scrape, trace export, restore or hosted CI.
-- Next single action: start Docker Desktop's Linux engine and run the isolated
-  matrix in `PHASE5_6_ACCEPTANCE.md`.
+- The initial Docker-engine blocker was superseded by actual isolated image,
+  Compose, PostgreSQL/Qdrant/Redis, backup/restore and Streamlit verification.
+
+## Phase 5/6 final continuation evidence — 2026-12-26
+- Docker images built and isolated Compose startup passed for API, worker,
+  Streamlit, PostgreSQL, Qdrant and Redis. API/dashboard were loopback-only;
+  readiness and authenticated bootstrap passed; Alembic reached `0009`.
+- Synthetic PostgreSQL dump/restore, Qdrant snapshot/recovery, Redis restart
+  recovery and authenticated bounded API metrics passed. Prometheus/Grafana
+  readiness passed, but Prometheus scraping remains open because the API
+  metrics endpoint requires credentials and the static profile has no safe
+  credential injection.
+- CI run `51986292513` passed in 2m56s; Compose config passed in 8s. Local
+  final deterministic suite remains `1128 passed, 17 deselected, 2 warnings`.
+- Acceptance remains conditional: repository-wide tenant propagation,
+  credentialed Prometheus scrape, isolated Python execution and browser/search
+  transport are not complete.

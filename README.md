@@ -1957,7 +1957,7 @@ cross-store atomicity remain documented limitations. Phase 5 has not started.
 Protected API mode requires `alembic upgrade head`, a random `LLMOPS_AUTH_JWT_SECRET` of at least 32 characters and an explicit first-user call to `/api/v1/auth/bootstrap`. Legacy unowned private records are not automatically assigned to a tenant. See [SECURITY.md](SECURITY.md), [DEPLOYMENT.md](DEPLOYMENT.md) and [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
 
 Validate the isolated deployment with `docker compose -f docker-compose.phase5-6.yml config`. Python and browser tools remain disabled without a credible isolated backend.
-\n+The 2026-12-26 Phase 5/6 continuation is conditional. RAG object access and local/durable job ownership now have focused two-tenant SQLite evidence, and operation-result ownership has forward migration 0009. Docker Desktop's Linux engine was unavailable for PostgreSQL/Qdrant/Redis, Compose, observability and restore verification; see PHASE5_6_ACCEPTANCE.md.
+The 2026-12-26 continuation is conditional: isolated deployment, migration, backup/restore and Redis recovery are verified, while the broad tenant matrix, credentialed Prometheus scrape, Python sandbox and browser transport remain open.
 ## Phase 5/6 CI and isolated deployment checkpoint
 
 The CI dependency gate no longer installs Python standard-library modules and
@@ -1966,5 +1966,6 @@ variables. Local verification built the API, worker and dashboard images from a
 clean Python 3.14 container install using CPU-only PyTorch, then exercised an
 isolated PostgreSQL/Qdrant/Redis/Streamlit deployment. See
 [`DEPLOYMENT.md`](./DEPLOYMENT.md) and [`DISASTER_RECOVERY.md`](./DISASTER_RECOVERY.md)
-for commands and evidence. This does not close the remaining repository-wide
-tenant matrix or hosted CI acceptance.
+for commands and evidence. Hosted run `51986292513` passed deterministic and
+Compose jobs. The remaining repository-wide tenant matrix, credentialed
+Prometheus scrape, isolated Python sandbox and browser transport remain open.

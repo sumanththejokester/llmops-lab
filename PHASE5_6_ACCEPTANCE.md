@@ -3,10 +3,11 @@
 ## Decision
 
 **Conditional acceptance only.** Protected identity/RBAC and API object-level
-checks are implemented and verified on SQLite. The mandatory batch is not
-complete because isolated PostgreSQL, Qdrant, Redis, Docker Compose,
-observability and restore drills could not run: Docker Desktop's Linux engine
-was unavailable.
+checks are implemented and verified on SQLite, and isolated deployment,
+migration, backup/restore and Redis recovery drills have run with synthetic
+data. The batch remains incomplete because the repository-wide tenant matrix,
+credentialed Prometheus scrape, isolated Python backend and browser/search
+transport are not complete.
 
 ## Authorization coverage matrix
 
@@ -20,21 +21,38 @@ was unavailable.
 | Agent runs/trajectories | protected router | tenant metadata; legacy denied | code path | partial |
 | Runs/traces/spans/events | protected router | legacy reads fail closed; producer propagation incomplete | code path | open |
 | Datasets | protected router | partition absent | not verified | open |
-| Documents/chunks/Qdrant | protected router | persistent vector partition absent | not verified | open |
+| Documents/chunks/Qdrant | protected router | synthetic Qdrant payload ownership and isolated snapshot restore verified; end-to-end tenant filter remains open | isolated Qdrant test and restore | partial |
 | Artifacts/MLflow/Redis/reconciliation | protected router where exposed | producer-wide propagation incomplete | not verified | open |
 | Auth/bootstrap/admin | JWT/API key/RBAC/revocation | membership checked | focused security suite | verified |
 
 Python and browser execution remain disabled. URL validation is defensive, but
 there is no enabled browser transport. Prometheus metrics and bounded labels
-exist; Grafana provisioning files are present, but scrape/export verification
-was blocked with Docker unavailable. OTel is optional and is not an
-end-to-end worker trace proof.
+exist; Prometheus/Grafana readiness and dashboard provisioning were verified,
+but the target remained down because the API metrics endpoint requires
+credentials and the static profile has no safe credential injection. OTel is
+optional and is not an end-to-end worker trace proof.
 
 SQLite forward migration reached `0009_phase5_resource_ownership (head)`.
-Backup scripts emit version/schema/config/checksum metadata. PostgreSQL restore
-verifies checksums and refuses ordinary target names. Qdrant restore verifies
-artifacts and refuses overwrite; final recovery requires the pinned server
-endpoint and mounted/uploaded snapshot.
+Backup scripts emit version/schema/config/checksum metadata. Isolated
+PostgreSQL restore verified the synthetic tenant; Qdrant snapshot recovery
+verified the synthetic tenant payload; Redis restart recovery preserved a
+coordination key. PostgreSQL restore verifies checksums and refuses ordinary
+target names. Qdrant restore verifies artifacts and refuses overwrite.
+
+## Actual infrastructure evidence
+
+- Compose project `llmops-phase56`: API, worker, Streamlit, PostgreSQL, Qdrant
+  and Redis started; API/dashboard were bound only to `127.0.0.1`.
+- API live/readiness and Streamlit health returned 200. Authenticated bootstrap
+  and model access passed. `alembic current` reported
+  `0009_phase5_resource_ownership (head)`.
+- PostgreSQL custom dump: 79,090 bytes, SHA-256
+  `D0744EDD7C6606FC79D61A32EAAADA13CABB352F17E52B26BC70EECCC6A978DB`;
+  isolated restore contained the synthetic tenant.
+- Qdrant snapshot: 531,968 bytes, SHA-256
+  `3322271699F0023F2091F55AF3558DA47B76A38F70F77F5690CFBD6DE7BB9582`;
+  isolated collection recovery returned the synthetic tenant payload.
+- Hosted CI run `51986292513` passed deterministic and Compose jobs.
 
 ## Exact manual requirements
 
@@ -44,5 +62,6 @@ endpoint and mounted/uploaded snapshot.
 3. Run `docker compose -f docker-compose.phase5-6.yml up -d --build`, then
    `docker compose -f docker-compose.phase5-6.yml exec api alembic upgrade head`.
 4. Call `/api/v1/auth/bootstrap` exactly once before tenant data creation.
-5. Run isolated PostgreSQL/Qdrant/Redis multi-tenant, deployment,
-   observability and restore verification; do not use normal volumes.
+5. The isolated deployment and synthetic restore drills are complete. Run the
+   remaining repository-wide tenant matrix and credentialed Prometheus scrape;
+   do not use normal volumes.
