@@ -21,12 +21,9 @@ class DatasetRegistry:
         )
         self.repository = repository
 
-    def register(
-        self,
-        dataset: Dataset,
-    ) -> str:
+    def register(self, dataset: Dataset, *, tenant_id: str | None = None) -> str:
         if self.repository is not None:
-            return self.repository.register(dataset)
+            return self.repository.register(dataset, tenant_id=tenant_id)
         self.storage.save(dataset)
 
         return dataset_hash(dataset)
@@ -35,10 +32,12 @@ class DatasetRegistry:
         self,
         name: str,
         version: str | None = None,
+        *,
+        tenant_id: str | None = None,
     ) -> Dataset:
 
         if version is None:
-            version = self.latest(name)
+            version = self.latest(name, tenant_id=tenant_id)
 
             if version is None:
                 raise FileNotFoundError(
@@ -47,7 +46,7 @@ class DatasetRegistry:
                 )
 
         if self.repository is not None:
-            return self.repository.load(name, version)
+            return self.repository.load(name, version, tenant_id=tenant_id)
         return self.storage.load(
             name=name,
             version=version,
@@ -56,12 +55,14 @@ class DatasetRegistry:
     def list_versions(
         self,
         name: str,
+        *,
+        tenant_id: str | None = None,
     ) -> list[str]:
 
         if not _SAFE_NAME.fullmatch(name):
             raise ValueError("Invalid dataset name.")
         if self.repository is not None:
-            return self.repository.list_versions(name)
+            return self.repository.list_versions(name, tenant_id=tenant_id)
         prefix = f"{name}_v"
         versions: list[str] = []
 
@@ -77,9 +78,9 @@ class DatasetRegistry:
 
         return sorted(versions)
 
-    def list_names(self) -> list[str]:
+    def list_names(self, *, tenant_id: str | None = None) -> list[str]:
         if self.repository is not None:
-            return self.repository.list_names()
+            return self.repository.list_names(tenant_id=tenant_id)
         names = set()
         for path in self.storage.base_path.glob("*_v*.json"):
             stem, separator, _ = path.stem.rpartition("_v")
@@ -90,9 +91,11 @@ class DatasetRegistry:
     def latest(
         self,
         name: str,
+        *,
+        tenant_id: str | None = None,
     ) -> str | None:
 
-        versions = self.list_versions(name)
+        versions = self.list_versions(name, tenant_id=tenant_id)
 
         if not versions:
             return None

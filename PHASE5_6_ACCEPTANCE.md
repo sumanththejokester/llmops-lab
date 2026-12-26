@@ -20,8 +20,8 @@ transport are not complete.
 | Operation results | protected router | tenant column; legacy denied | migration/repository tests | partial |
 | Agent runs/trajectories | protected router | tenant metadata; legacy denied | code path | partial |
 | Runs/traces/spans/events | protected router | legacy reads fail closed; producer propagation incomplete | code path | open |
-| Datasets | protected router | partition absent | not verified | open |
-| Documents/chunks/Qdrant | protected router | synthetic Qdrant payload ownership and isolated snapshot restore verified; end-to-end tenant filter remains open | isolated Qdrant test and restore | partial |
+| Datasets | protected router + tenant-scoped SQL repository methods | tenant metadata; legacy denied in protected mode | SQLite repository negative test (`test_sql_conversation_and_dataset_repositories_fail_closed_across_tenants`) | verified for repository boundary; PostgreSQL matrix pending |
+| Documents/chunks/Qdrant | protected router | Qdrant trusted tenant scope filters reads and rejects mismatched writes; document repository still needs API tenant threading | unit boundary plus isolated Qdrant restore | partial |
 | Artifacts/MLflow/Redis/reconciliation | protected router where exposed | producer-wide propagation incomplete | not verified | open |
 | Auth/bootstrap/admin | JWT/API key/RBAC/revocation | membership checked | focused security suite | verified |
 

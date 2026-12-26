@@ -21,6 +21,7 @@ class QdrantVectorStore(VectorStore):
         hnsw_m: int = 16,
         hnsw_ef_construct: int = 100,
         client: QdrantClient | None = None,
+        tenant_id: str | None = None,
     ) -> None:
         self.collection_name = collection_name
         self._dimensions = dimensions
@@ -28,6 +29,7 @@ class QdrantVectorStore(VectorStore):
         self._hnsw_ef_construct = hnsw_ef_construct
         self.client = client or QdrantClient(url=url, timeout=timeout)
         self._scope_document_id: str | None = None
+        self._tenant_id = tenant_id
         if dimensions is not None:
             self._ensure_collection(dimensions)
 
@@ -61,13 +63,20 @@ class QdrantVectorStore(VectorStore):
     def set_scope(self, document_id: str | None) -> None:
         self._scope_document_id = document_id
 
+    def set_tenant(self, tenant_id: str | None) -> None:
+        """Set the trusted tenant scope used for every read and write."""
+        self._tenant_id = tenant_id
+
     def _filter(self, document_id: str | None = None):
         document_id = document_id or self._scope_document_id
-        if not document_id:
+        must = []
+        if self._tenant_id:
+            must.append(models.FieldCondition(key="tenant_id", match=models.MatchValue(value=self._tenant_id)))
+        if document_id:
+            must.append(models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id)))
+        if not must:
             return None
-        return models.Filter(
-            must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))]
-        )
+        return models.Filter(must=must)
 
     def add(self, records: list[VectorRecord]) -> None:
         if not records:
@@ -78,6 +87,9 @@ class QdrantVectorStore(VectorStore):
             raise ValueError("all embeddings must have the same dimensions.")
         points = []
         for record in records:
+            record_tenant = (record.metadata or {}).get("tenant_id")
+            if self._tenant_id is not None and record_tenant != self._tenant_id:
+                raise PermissionError("Vector record tenant does not match the trusted scope.")
             points.append(models.PointStruct(
                 id=self.point_id(record.record_id),
                 vector=record.embedding,
@@ -91,6 +103,7 @@ class QdrantVectorStore(VectorStore):
                     "end_char": record.chunk.end_char,
                     "chunk_metadata": record.chunk.metadata,
                     "metadata": record.metadata,
+                    "tenant_id": record_tenant,
                 },
             ))
         self.client.upsert(self.collection_name, points=points, wait=True)

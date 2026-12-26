@@ -75,6 +75,25 @@ def test_sql_conversation_rollback_does_not_leave_partial_message(tmp_path):
     assert repo.get("conversation-2").messages == []
 
 
+def test_sql_conversation_and_dataset_repositories_fail_closed_across_tenants(tmp_path):
+    db = database(tmp_path)
+    from app.chat.models import ChatConversation
+
+    conversations = SqlConversationRepository(db)
+    conversations.save(ChatConversation("tenant-a-chat", metadata={"tenant_id": "tenant-a"}), tenant_id="tenant-a")
+    assert conversations.get("tenant-a-chat", tenant_id="tenant-a").conversation_id == "tenant-a-chat"
+    with pytest.raises(KeyError):
+        conversations.get("tenant-a-chat", tenant_id="tenant-b")
+    assert conversations.list(tenant_id="tenant-b") == []
+
+    datasets = SqlDatasetRepository(db)
+    datasets.register(Dataset("tenant-eval", "1", [DatasetExample("a", "a")]), tenant_id="tenant-a")
+    assert datasets.load("tenant-eval", "1", tenant_id="tenant-a").name == "tenant-eval"
+    with pytest.raises(FileNotFoundError):
+        datasets.load("tenant-eval", "1", tenant_id="tenant-b")
+    assert datasets.list_names(tenant_id="tenant-b") == []
+
+
 def test_sql_dataset_preserves_hash_and_rejects_duplicate_version(tmp_path):
     db = database(tmp_path)
     repo = SqlDatasetRepository(db)

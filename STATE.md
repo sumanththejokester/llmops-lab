@@ -2,6 +2,15 @@
 
 ## Checkpoint and evidence
 
+The 2026-12-26 continuation added tenant-scoped SQL repository methods for
+conversations, datasets and RAG metadata, a trusted tenant filter/write guard
+for Qdrant payloads, repository negative tests, and a reproducible retrieval
+baseline report. Focused persistence verification passed `7 passed in 5.98s`.
+The repository remains conditionally accepted: the complete real PostgreSQL,
+Qdrant and Redis two-tenant matrix, credentialed Prometheus scrape, safe Python
+sandbox, browser transport, hosted entitlement and GPU inference are not
+closed.
+
 Updated 2026-12-26 after CI and isolated Phase 5/6 infrastructure verification.
 The confirmed CI dependency and Compose interpolation defects are fixed:
 standard-library entries and unavailable `bleurt`/`notebooks` distributions were
