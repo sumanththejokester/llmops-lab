@@ -8,6 +8,8 @@ from app.evaluation.agent_evaluator import AgentEvaluator
 from app.evaluation.agent_trajectory import AgentTrajectory
 from app.evaluation.expected_trajectory import ExpectedTrajectory, ExpectedToolCall
 from app.api.durable_jobs import DurableIdempotencyConflict, DurableJobError
+from app.security.auth import Principal, current_principal
+from app.security.tool_policy import authorize_tool
 
 router = APIRouter(prefix="/api/v1/agents", tags=["agents"])
 
@@ -45,6 +47,7 @@ def run_agent(
     payload: AgentRunRequest,
     request: Request,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     if payload.allowed_tools is not None:
         server_tools = set(
@@ -55,6 +58,10 @@ def run_agent(
                 status_code=403,
                 detail="Requested tools are not enabled by server policy.",
             )
+        for tool_name in payload.allowed_tools:
+            decision = authorize_tool(role=principal.role, tool_name=tool_name, configured=True, explicit_tools=set(payload.allowed_tools))
+            if not decision.allowed:
+                raise HTTPException(status_code=403, detail=decision.reason)
 
     result = container.agent_runtime.run(
         payload.task,
@@ -87,6 +94,7 @@ def submit_agent_job(
     payload: AgentRunRequest,
     request: Request,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
     manager = request.app.state.jobs
@@ -96,6 +104,10 @@ def submit_agent_job(
         raise HTTPException(status_code=503, detail="Durable agent jobs require LLMOPS_JOB_BACKEND=postgresql.")
     if payload.allowed_tools is not None and not set(payload.allowed_tools).issubset(set(container.agent_runtime.executor.tool_registry.list())):
         raise HTTPException(status_code=403, detail="Requested tools are not enabled by server policy.")
+    for tool_name in payload.allowed_tools or []:
+        decision = authorize_tool(role=principal.role, tool_name=tool_name, configured=True, explicit_tools=set(payload.allowed_tools or []))
+        if not decision.allowed:
+            raise HTTPException(status_code=403, detail=decision.reason)
     try:
         job, duplicate = manager.submit_operation(
             "agent", payload.model_dump(), correlation_id=getattr(request.state, "request_id", None),

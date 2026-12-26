@@ -41,6 +41,7 @@ class ChatService:
         provider: str | None = None,
         use_auto_routing: bool = False,
         title: str | None = None,
+        metadata: dict | None = None,
     ) -> ChatConversation:
         if use_auto_routing:
             model = None
@@ -52,6 +53,7 @@ class ChatService:
             provider=provider,
             use_auto_routing=use_auto_routing,
             title=title or "New Chat",
+            metadata=metadata or {},
         )
 
         self._repository.save(conversation)

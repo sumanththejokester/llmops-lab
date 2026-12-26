@@ -1951,3 +1951,9 @@ Latest deterministic evidence is `1121 passed, 17 deselected, 2 warnings in
 109.69s`. Isolated PostgreSQL agent crash/recovery and no-duplicate-tool-step
 verification also passed. Groq entitlement, Ollama GPU inference, browser-level regression and
 cross-store atomicity remain documented limitations. Phase 5 has not started.
+
+## Phase 5/6 security and operations
+
+Protected API mode requires `alembic upgrade head`, a random `LLMOPS_AUTH_JWT_SECRET` of at least 32 characters and an explicit first-user call to `/api/v1/auth/bootstrap`. Legacy unowned private records are not automatically assigned to a tenant. See [SECURITY.md](SECURITY.md), [DEPLOYMENT.md](DEPLOYMENT.md) and [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
+
+Validate the isolated deployment with `docker compose -f docker-compose.phase5-6.yml config`. Python and browser tools remain disabled without a credible isolated backend.

@@ -497,3 +497,9 @@ it also makes retries idempotent without claiming mid-inference continuation.
   row locks; describe an outbox repair loop; distinguish exactly-once
   publication from at-least-once execution; and explain why a provider `stop`
   finish reason does not prove a visible user answer exists.
+
+## Phase 5/6 learning notes
+
+Authentication proves identity; authorization applies least privilege. This implementation uses scrypt password hashes, short-lived signed JWTs with issuer/audience validation and revocation, plus one-time API-key display with stored hashes. Tenant isolation is an object-level invariant: missing ownership fails closed instead of silently assigning legacy data.
+
+Prompt injection is handled by deterministic tool permissions and bounded schemas, not by trusting model text. In-process `exec` restrictions are not a sandbox; credible isolation needs a non-root, no-network, resource-limited container. OpenTelemetry explains one request across services; Prometheus counters, gauges and histograms describe aggregate operations, and labels must remain bounded. RPO/RTO are targets until measured.

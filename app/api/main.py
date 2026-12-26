@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 
 from app.api.dependencies import ApplicationContainer
@@ -18,6 +19,7 @@ from app.core.config import settings
 from app.api.middleware import correlation_middleware
 from app.api.routes import (
     agents,
+    auth,
     chat,
     datasets,
     evaluations,
@@ -29,9 +31,12 @@ from app.api.routes import (
     routing,
     operations,
     results,
+    metrics,
 )
 from app.models.errors import ProviderError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from app.security.auth import require_authenticated
+from app.observability.otel import configure as configure_otel
 
 
 def create_app(container: ApplicationContainer | None = None) -> FastAPI:
@@ -65,8 +70,10 @@ def create_app(container: ApplicationContainer | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.container = app_container
+    configure_otel()
     app.state.jobs = None
     app.middleware("http")(correlation_middleware)
+    app.add_middleware(CORSMiddleware, allow_origins=[item.strip() for item in settings.cors_allowed_origins.split(",") if item.strip()], allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"], allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"])
 
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
@@ -75,17 +82,20 @@ def create_app(container: ApplicationContainer | None = None) -> FastAPI:
     app.add_exception_handler(Exception, unexpected_error_handler)
 
     app.include_router(health.router)
-    app.include_router(models.router)
-    app.include_router(routing.router)
-    app.include_router(operations.router)
-    app.include_router(chat.router)
-    app.include_router(datasets.router)
-    app.include_router(agents.router)
-    app.include_router(evaluations.router)
-    app.include_router(rag.router)
-    app.include_router(jobs.router)
-    app.include_router(observability.router)
-    app.include_router(results.router)
+    app.include_router(auth.router)
+    protected = {"dependencies": [Depends(require_authenticated)]}
+    app.include_router(models.router, **protected)
+    app.include_router(routing.router, **protected)
+    app.include_router(operations.router, **protected)
+    app.include_router(chat.router, **protected)
+    app.include_router(datasets.router, **protected)
+    app.include_router(agents.router, **protected)
+    app.include_router(evaluations.router, **protected)
+    app.include_router(rag.router, **protected)
+    app.include_router(jobs.router, **protected)
+    app.include_router(observability.router, **protected)
+    app.include_router(results.router, **protected)
+    app.include_router(metrics.router)
 
     return app
 

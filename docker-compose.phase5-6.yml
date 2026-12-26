@@ -1,0 +1,60 @@
+name: llmops-lab-phase56
+services:
+  postgres:
+    image: postgres:16.4
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-llmops}
+      POSTGRES_USER: ${POSTGRES_USER:-llmops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in an ignored env file}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes: [phase56-postgres:/var/lib/postgresql/data]
+    networks: [backend]
+  qdrant:
+    image: qdrant/qdrant:v1.13.2
+    volumes: [phase56-qdrant:/qdrant/storage]
+    networks: [backend]
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [phase56-redis:/data]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20}
+    networks: [backend]
+  api:
+    build: {context: ., dockerfile: Dockerfile}
+    environment:
+      LLMOPS_PERSISTENCE_BACKEND: postgresql
+      LLMOPS_JOB_BACKEND: postgresql
+      LLMOPS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-llmops}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-llmops}
+      LLMOPS_VECTOR_BACKEND: qdrant
+      LLMOPS_QDRANT_URL: http://qdrant:6333
+      LLMOPS_COORDINATION_BACKEND: redis
+      LLMOPS_REDIS_URL: redis://redis:6379/0
+      LLMOPS_AUTH_MODE: jwt
+      LLMOPS_AUTH_JWT_SECRET: ${LLMOPS_AUTH_JWT_SECRET:?set LLMOPS_AUTH_JWT_SECRET}
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.api.main:app --host 0.0.0.0 --port 8000"]
+    depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_healthy}, qdrant: {condition: service_started}}
+    ports: ["127.0.0.1:8000:8000"]
+    networks: [backend]
+  worker:
+    build: {context: ., dockerfile: Dockerfile}
+    environment:
+      LLMOPS_PERSISTENCE_BACKEND: postgresql
+      LLMOPS_JOB_BACKEND: postgresql
+      LLMOPS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-llmops}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-llmops}
+      LLMOPS_AUTH_MODE: jwt
+      LLMOPS_AUTH_JWT_SECRET: ${LLMOPS_AUTH_JWT_SECRET:?set LLMOPS_AUTH_JWT_SECRET}
+    command: ["python", "-m", "app.worker"]
+    depends_on: {api: {condition: service_started}}
+    networks: [backend]
+  dashboard:
+    build: {context: ., dockerfile: Dockerfile.dashboard}
+    environment: {LLMOPS_API_BASE_URL: http://api:8000, LLMOPS_EXECUTION_MODE: api}
+    depends_on: {api: {condition: service_started}}
+    ports: ["127.0.0.1:8501:8501"]
+    networks: [backend]
+volumes: {phase56-postgres: {}, phase56-qdrant: {}, phase56-redis: {}}
+networks: {backend: {internal: true}}

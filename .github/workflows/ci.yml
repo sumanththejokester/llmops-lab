@@ -1,0 +1,33 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  deterministic:
+    runs-on: ubuntu-latest
+    env:
+      LLMOPS_PERSISTENCE_BACKEND: file
+      LLMOPS_JOB_BACKEND: local
+      LLMOPS_VECTOR_BACKEND: memory
+      LLMOPS_COORDINATION_BACKEND: local
+      LLMOPS_AUTH_MODE: disabled
+      OPENROUTER_API_KEY: ''
+      GROQ_API_KEY: ''
+      OPENROUTER_FREE_ELIGIBILITY_VERIFIED: 'false'
+      GROQ_FREE_ELIGIBILITY_VERIFIED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: python -m pip install -r requirements.txt
+      - run: python -m compileall -q app
+      - run: python -m pytest tests -q -m 'not integration'
+      - run: python -m pip install pip-audit
+      - run: pip-audit -r requirements.txt --progress-spinner off
+  compose-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f docker-compose.phase5-6.yml config

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.dependencies import ApplicationContainer, get_container
+from app.core.config import settings
 from app.api.schemas.chat import (
     ChatMessageResponse,
     ConversationCreate,
@@ -13,6 +14,7 @@ from app.api.schemas.chat import (
     MessageResponse,
 )
 from app.api.schemas.common import ExecutionMetadata
+from app.security.auth import Principal, assert_tenant_access, current_principal, tenant_metadata
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
 
@@ -42,6 +44,7 @@ def _conversation(conversation) -> ConversationResponse:
 def create_conversation(
     payload: ConversationCreate,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     return _conversation(
         container.chat.create_conversation(
@@ -49,6 +52,7 @@ def create_conversation(
             provider=payload.provider,
             use_auto_routing=payload.use_auto_routing,
             title=payload.title,
+            metadata=tenant_metadata(principal),
         )
     )
 
@@ -56,8 +60,10 @@ def create_conversation(
 @router.get("/conversations", response_model=list[ConversationResponse])
 def list_conversations(
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
-    return [_conversation(item) for item in container.chat.list_conversations()]
+    return [_conversation(item) for item in container.chat.list_conversations()
+            if (settings.auth_mode.strip().lower() != "jwt" or (item.metadata or {}).get("tenant_id") == principal.tenant_id)]
 
 
 @router.get(
@@ -67,9 +73,12 @@ def list_conversations(
 def get_conversation(
     conversation_id: str,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     try:
-        return _conversation(container.chat.get_conversation(conversation_id))
+        conversation = container.chat.get_conversation(conversation_id)
+        assert_tenant_access(principal, conversation.metadata)
+        return _conversation(conversation)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -82,8 +91,10 @@ def rename_conversation(
     conversation_id: str,
     payload: ConversationUpdate,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     try:
+        assert_tenant_access(principal, container.chat.get_conversation(conversation_id).metadata)
         with container.conversation_lock:
             return _conversation(
                 container.chat.rename_conversation(
@@ -99,8 +110,10 @@ def rename_conversation(
 def delete_conversation(
     conversation_id: str,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     try:
+        assert_tenant_access(principal, container.chat.get_conversation(conversation_id).metadata)
         with container.conversation_lock:
             container.chat.delete_conversation(conversation_id)
     except KeyError as exc:
@@ -116,9 +129,11 @@ def send_message(
     payload: MessageCreate,
     request: Request,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     options = payload.options.model_dump(exclude_none=True)
     try:
+        assert_tenant_access(principal, container.chat.get_conversation(conversation_id).metadata)
         with container.conversation_lock:
             result = container.chat.send_message(
                 conversation_id,
@@ -159,10 +174,12 @@ def stream_message(
     payload: MessageCreate,
     request: Request,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     """Stream native provider deltas and commit one assistant message on completion."""
     try:
         conversation = container.chat.get_conversation(conversation_id)
+        assert_tenant_access(principal, conversation.metadata)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if payload.use_agent or payload.use_auto_routing:

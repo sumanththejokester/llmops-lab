@@ -1,0 +1,9 @@
+groups:
+  - name: llmops
+    rules:
+      - alert: ApiErrorRate
+        expr: sum(rate(llmops_api_requests_total{status=~"5.."}[5m])) > 0.1
+        for: 10m
+      - alert: SecurityDenials
+        expr: increase(llmops_security_denials_total[10m]) > 20
+        for: 5m

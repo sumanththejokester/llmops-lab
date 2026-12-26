@@ -239,6 +239,16 @@ and was followed by the deterministic fix. Groq free entitlement and Ollama GPU 
 blocked external conditions. Broader Phase 4E debt remains tracked in its
 existing rows and is not closed by this provider-contract milestone.
 
+## Phase 5/6 evidence update — 2026-12-26
+- `SEC-001` identity/RBAC: **IN_PROGRESS** — migration, protected login/logout/API-key tests and password/JWT checks pass; full endpoint authorization matrix remains.
+- `SEC-002` tenant isolation: **IN_PROGRESS** — Chat paths and two-tenant negative test pass; datasets, jobs, artifacts, traces and vector filters require repository-wide audit.
+- `SEC-003` unsafe execution: **BLOCKED** — Python remains disabled because restricted in-process exec is not a sandbox.
+- `SEC-004` browser/SSRF: **IN_PROGRESS** — URL validator blocks private/metadata destinations; no backend is enabled and redirect integration is pending.
+- `SEC-005` audit/observability: **IN_PROGRESS** — auth audit, bounded metrics and optional request spans exist; collector/exporter and tamper-evident retention are unverified.
+- `DEP-001` container deployment: **IN_PROGRESS** — non-root images and isolated Compose exist; build/startup not executed in this checkpoint.
+- `DEP-002` CI: **IN_PROGRESS** — deterministic/security/compile/Compose workflow configured; hosted execution/scanner findings unverified.
+- `DEP-003/004` backup and DR: **IN_PROGRESS** — explicit scripts and runbook exist; synthetic restore and measured recovery remain pending.
+
 ## 2026-12-26 Closure C-F debt audit
 
 - **Closed with evidence:** durable agent safe-boundary snapshots, compatible

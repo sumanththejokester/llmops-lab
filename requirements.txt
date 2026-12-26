@@ -51,6 +51,7 @@ python-dateutil>=2.8.0                 # Date utilities
 
 # Environment & System
 python-multipart>=0.0.6                # Multipart form data handling
+PyJWT>=2.8.0                           # Signed access-token validation
 
 # Machine Learning & NLP
 scikit-learn>=1.3.0                    # Machine learning utilities

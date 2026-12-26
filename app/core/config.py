@@ -88,6 +88,28 @@ class Settings:
     cache_lock_wait_seconds: float = float(_env("LLMOPS_CACHE_LOCK_WAIT_SECONDS", "10"))
     cache_failure_mode: str = _env("LLMOPS_CACHE_FAILURE_MODE", "compute_through")
 
+    auth_mode: str = _env("LLMOPS_AUTH_MODE", "disabled")
+    auth_jwt_secret: str | None = os.getenv("LLMOPS_AUTH_JWT_SECRET")
+    auth_jwt_issuer: str = _env("LLMOPS_AUTH_JWT_ISSUER", "llmops-lab")
+    auth_jwt_audience: str = _env("LLMOPS_AUTH_JWT_AUDIENCE", "llmops-api")
+    auth_access_ttl_seconds: int = _env_int("LLMOPS_AUTH_ACCESS_TTL_SECONDS", 900)
+    auth_api_key_ttl_days: int = _env_int("LLMOPS_AUTH_API_KEY_TTL_DAYS", 90)
+    auth_max_login_attempts: int = _env_int("LLMOPS_AUTH_MAX_LOGIN_ATTEMPTS", 5)
+    auth_request_max_bytes: int = _env_int("LLMOPS_AUTH_REQUEST_MAX_BYTES", 10 * 1024 * 1024)
+    cors_allowed_origins: str = _env("LLMOPS_CORS_ALLOWED_ORIGINS", "http://127.0.0.1:8501,http://localhost:8501")
+
+    # Authentication is deliberately opt-in for existing lightweight local
+    # workflows. Protected deployments must provide a signing secret.
+    auth_mode: str = _env("LLMOPS_AUTH_MODE", "disabled")
+    auth_jwt_secret: str | None = os.getenv("LLMOPS_AUTH_JWT_SECRET")
+    auth_jwt_issuer: str = _env("LLMOPS_AUTH_JWT_ISSUER", "llmops-lab")
+    auth_jwt_audience: str = _env("LLMOPS_AUTH_JWT_AUDIENCE", "llmops-api")
+    auth_access_ttl_seconds: int = _env_int("LLMOPS_AUTH_ACCESS_TTL_SECONDS", 900)
+    auth_api_key_ttl_days: int = _env_int("LLMOPS_AUTH_API_KEY_TTL_DAYS", 90)
+    auth_max_login_attempts: int = _env_int("LLMOPS_AUTH_MAX_LOGIN_ATTEMPTS", 5)
+    auth_request_max_bytes: int = _env_int("LLMOPS_AUTH_REQUEST_MAX_BYTES", 10 * 1024 * 1024)
+    cors_allowed_origins: str = _env("LLMOPS_CORS_ALLOWED_ORIGINS", "http://127.0.0.1:8501,http://localhost:8501")
+
     job_backend: str = _env("LLMOPS_JOB_BACKEND", "local")
     job_poll_interval_seconds: float = float(_env("LLMOPS_JOB_POLL_INTERVAL_SECONDS", "0.25"))
     job_lease_seconds: float = float(_env("LLMOPS_JOB_LEASE_SECONDS", "30"))

@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 *.pyo
+*.dump
+*.snapshot
+*.manifest.json
 
 # Virtual environment
 .venv/

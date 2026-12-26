@@ -213,3 +213,10 @@ dashboard and historical-import evidence. Phase 5 has not started.
   deterministic validation passed `1121 passed, 17 deselected, 2 warnings`.
 - [ ] Browser-level dashboard regression, Groq entitlement, Ollama GPU and
   cross-store atomicity remain explicit limitations; Phase 5 is not started.
+
+## Phase 5/6 implementation checkpoint
+- [x] Protected identity foundation, password hashing, JWT validation/revocation, API-key hashing, RBAC dependencies and audit records.
+- [x] Chat tenant ownership and two-tenant negative access test.
+- [x] Request hardening, bounded metrics, optional OpenTelemetry, SSRF validation and high-risk tool fail-closed policy.
+- [x] Non-root Docker images, isolated Compose deployment, CI workflow, optional Prometheus/Grafana and backup/DR tooling.
+- [ ] Full resource-wide tenant audit, real container/restore verification, hosted CI and isolated Python sandbox remain unverified.

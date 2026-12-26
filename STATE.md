@@ -320,3 +320,10 @@ durability and hosted entitlement remain explicitly open or blocked.
   historical trajectory publication.
 - Next single action: commit the verified Closure C-F implementation and
   documentation, push normally, then verify local/remote HEAD and working tree.
+
+## Phase 5/6 batch checkpoint — 2026-12-26
+- Implemented migration `0008_phase5_identity` for tenants, users, memberships, scrypt hashes, JWT revocation, hashed API keys and audit events.
+- Added protected Chat tenant ownership, fail-closed foreign/unowned access, secure headers, CORS allowlist, request-size guard, bounded metrics, optional OTel, SSRF validation and high-risk tool denial.
+- Added non-root Docker images, isolated Compose deployment, CI workflow, Prometheus/Grafana configuration, PostgreSQL/Qdrant backup helpers and DR runbook.
+- Focused evidence: 19 security/API/tool tests passed in 16.23s with 2 existing warnings; fresh and repeat SQLite Alembic upgrades reached `0008_phase5_identity (head)`.
+- Limitations: full repository-wide tenant audit, real container startup, real restore, hosted CI and isolated Python sandbox remain unverified. Python/browser execution remains disabled.
