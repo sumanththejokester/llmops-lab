@@ -30,10 +30,6 @@ def write_text(path: Path, content: str) -> None:
 
 
 def main() -> None:
-    write_json(
-        DATA / "runs/runs.jsonl",
-        {"run_id": "ci-run-1", "started_at": "2026-01-01T00:00:00+00:00", "status": "success"},
-    )
     runs = DATA / "runs/runs.jsonl"
     if not runs.exists():
         runs.parent.mkdir(parents=True, exist_ok=True)
