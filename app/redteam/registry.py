@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from app.redteam.attacks import get_builtin_attacks
 from app.redteam.models import Attack, AttackCategory
 
