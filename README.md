@@ -1958,3 +1958,13 @@ Protected API mode requires `alembic upgrade head`, a random `LLMOPS_AUTH_JWT_SE
 
 Validate the isolated deployment with `docker compose -f docker-compose.phase5-6.yml config`. Python and browser tools remain disabled without a credible isolated backend.
 \n+The 2026-12-26 Phase 5/6 continuation is conditional. RAG object access and local/durable job ownership now have focused two-tenant SQLite evidence, and operation-result ownership has forward migration 0009. Docker Desktop's Linux engine was unavailable for PostgreSQL/Qdrant/Redis, Compose, observability and restore verification; see PHASE5_6_ACCEPTANCE.md.
+## Phase 5/6 CI and isolated deployment checkpoint
+
+The CI dependency gate no longer installs Python standard-library modules and
+the Compose validation job supplies synthetic values for required interpolation
+variables. Local verification built the API, worker and dashboard images from a
+clean Python 3.14 container install using CPU-only PyTorch, then exercised an
+isolated PostgreSQL/Qdrant/Redis/Streamlit deployment. See
+[`DEPLOYMENT.md`](./DEPLOYMENT.md) and [`DISASTER_RECOVERY.md`](./DISASTER_RECOVERY.md)
+for commands and evidence. This does not close the remaining repository-wide
+tenant matrix or hosted CI acceptance.

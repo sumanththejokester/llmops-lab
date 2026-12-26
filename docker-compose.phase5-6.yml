@@ -35,7 +35,8 @@ services:
       LLMOPS_REDIS_URL: redis://redis:6379/0
       LLMOPS_AUTH_MODE: jwt
       LLMOPS_AUTH_JWT_SECRET: ${LLMOPS_AUTH_JWT_SECRET:?set LLMOPS_AUTH_JWT_SECRET}
-    command: ["sh", "-c", "alembic upgrade head && uvicorn app.api.main:app --host 0.0.0.0 --port 8000"]
+    entrypoint: ["sh", "-c"]
+    command: ["alembic upgrade head && uvicorn app.api.main:app --host 0.0.0.0 --port 8000"]
     depends_on: {postgres: {condition: service_healthy}, redis: {condition: service_healthy}, qdrant: {condition: service_started}}
     ports: ["127.0.0.1:8000:8000"]
     networks: [backend]
@@ -47,7 +48,8 @@ services:
       LLMOPS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-llmops}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-llmops}
       LLMOPS_AUTH_MODE: jwt
       LLMOPS_AUTH_JWT_SECRET: ${LLMOPS_AUTH_JWT_SECRET:?set LLMOPS_AUTH_JWT_SECRET}
-    command: ["python", "-m", "app.worker"]
+    entrypoint: ["python"]
+    command: ["-m", "app.worker"]
     depends_on: {api: {condition: service_started}}
     networks: [backend]
   dashboard:
@@ -57,4 +59,4 @@ services:
     ports: ["127.0.0.1:8501:8501"]
     networks: [backend]
 volumes: {phase56-postgres: {}, phase56-qdrant: {}, phase56-redis: {}}
-networks: {backend: {internal: true}}
+networks: {backend: {}}

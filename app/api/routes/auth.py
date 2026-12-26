@@ -72,6 +72,9 @@ def bootstrap(payload: BootstrapRequest, request: Request, container: Applicatio
         slug = re.sub(r"[^a-z0-9]+", "-", payload.tenant_name.lower()).strip("-")[:80] or tenant_id[:8]
         session.add(TenantRow(tenant_id=tenant_id, name=payload.tenant_name.strip(), slug=slug, created_at=now))
         session.add(UserRow(user_id=user_id, email=email, password_hash=hash_password(payload.password), display_name=email.split("@", 1)[0], created_at=now))
+        # Flush principals before the membership insert so PostgreSQL enforces
+        # the foreign keys deterministically even without ORM relationships.
+        session.flush()
         session.add(MembershipRow(user_id=user_id, tenant_id=tenant_id, role="administrator", created_at=now))
     principal = Principal(user_id, email, tenant_id, "administrator", frozenset(ROLE_PERMISSIONS["administrator"]), "jwt")
     record_audit(database, actor_user_id=user_id, tenant_id=tenant_id, action="bootstrap", outcome="success", correlation_id=getattr(request.state, "request_id", None))

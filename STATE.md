@@ -1,6 +1,15 @@
 # STATE.md — LLMOps Lab handoff
 
 ## Checkpoint and evidence
+
+Updated 2026-12-26 after CI and isolated Phase 5/6 infrastructure verification.
+The confirmed CI dependency and Compose interpolation defects are fixed locally:
+standard-library entries and unavailable `bleurt`/`notebooks` distributions were
+removed, CPU-only PyTorch is constrained, and CI supplies synthetic validation
+secrets. A clean Docker build produced API, worker and dashboard images; the
+isolated Compose project reached API/worker/Streamlit readiness, Alembic 0009,
+JWT bootstrap, authenticated models, PostgreSQL restore, Qdrant snapshot/recovery
+and Redis AOF restart evidence. Hosted CI rerun/push remains pending this commit.
 Updated 2026-12-24 after implementation and deterministic validation. The working tree contains prior uncommitted provider/agent changes plus this checkpoint's generation-contract, catalog, limiter/retry, parser, Chat failure, test-classification, and documentation changes. No real hosted model/API request was made. Groq account entitlement and exact quotas remain unverified.
 
 ## Resume here

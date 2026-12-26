@@ -9,3 +9,12 @@ Python and browser tools remain disabled unless a credible isolated backend is c
 Audit rows are append-oriented operational records, not tamper-proof security logs. They exclude passwords, tokens, prompts and raw tool output. OpenTelemetry is optional and metrics use bounded labels only.
 
 See [PHASE5_6_ACCEPTANCE.md](PHASE5_6_ACCEPTANCE.md) for the current authorization matrix. Protected Chat/RAG objects, local jobs and operation-result reads reject guessed or unowned IDs; legacy records are not assigned automatically. Dataset, vector, artifact, MLflow and full worker propagation still require isolated PostgreSQL/Qdrant/Redis verification.
+
+## 2026-12-26 verification boundary
+
+The isolated phase56 deployment verified PostgreSQL-backed JWT bootstrap and
+authenticated API access, Qdrant payload isolation primitives, Redis restart
+coordination recovery, bounded authenticated metrics, and non-root application
+containers. The complete repository-wide authorization matrix and Prometheus
+credentialed scrape remain open. Python execution and browser/search remain
+disabled; no unsafe in-process execution was enabled.

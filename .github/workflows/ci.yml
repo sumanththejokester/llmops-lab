@@ -28,6 +28,11 @@ jobs:
       - run: pip-audit -r requirements.txt --progress-spinner off
   compose-config:
     runs-on: ubuntu-latest
+    env:
+      # Synthetic validation-only values. Production Compose remains fail-closed
+      # and still requires secrets through its ${...:?} interpolation guards.
+      POSTGRES_PASSWORD: ci-only-postgres-password
+      LLMOPS_AUTH_JWT_SECRET: ci-only-jwt-secret-change-for-production
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose -f docker-compose.phase5-6.yml config
+      - run: docker compose -f docker-compose.phase5-6.yml config --quiet

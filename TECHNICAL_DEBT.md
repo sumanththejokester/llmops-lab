@@ -5,6 +5,14 @@ capabilities. This register is evidence-driven: documentation, mocks or a
 passing unit test do not close an issue by themselves. Each issue must retain
 the required acceptance and verification evidence when resolved.
 
+## Phase 5/6 continuation additions (2026-12-26)
+
+| ID | Description | Current behavior | Expected behavior | Root cause | Priority | Target phase | Dependencies | Acceptance criteria | Required verification | Status | Closure evidence / commit |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| P56-CI-001 | Hosted rerun after dependency/Compose fixes | Local clean dependency resolution and Compose config pass; hosted run 51972431050 predates the fix. | Both hosted deterministic and compose-config jobs pass. | Changes are not yet committed/pushed in this checkpoint. | P0 | Phase 5/6 | GitHub push and Actions runner | New run has both jobs green without weakened checks. | `gh run watch` and `gh run view --log-failed`. | IN_PROGRESS | Local evidence: clean pip dry-run, Compose `config --quiet`; hosted rerun pending. |
+| P56-OBS-001 | Prometheus scrape authentication | API metrics are authenticated and return bounded values with a tenant token; existing Prometheus target has no credential injection. | Prometheus scrapes the authenticated API and Grafana displays live values. | Static observability Compose lacks a safe runtime credential file. | P1 | Phase 5/6 | Secret injection and scrape-network policy | Target is up and query returns actual `llmops_api_requests_total`. | Start observability profile, inspect targets/query, verify redaction. | OPEN | â€” |
+| P56-TOOLS-001 | Isolated Python execution backend | Python tool remains disabled; no Docker socket or approved sandbox runtime is exposed to the application. | Non-root, no-network, bounded isolated execution is enabled only with a credible backend. | Safe runtime isolation is not available inside the application deployment. | P1 | Phase 5/6 | Sandbox runtime authority | Benign execution and negative isolation tests pass. | Container/seccomp/resource/cleanup integration tests. | BLOCKED | Precise blocker verified: app containers have no safe execution backend; unsafe in-process exec remains disabled. |
+
 ## Status and priority conventions
 
 - `OPEN`: work is known and not yet complete.
