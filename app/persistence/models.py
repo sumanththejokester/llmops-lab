@@ -356,6 +356,7 @@ class OperationResultRow(Base):
     """Normalized common envelope for evaluation, benchmark and red-team outputs."""
     __tablename__ = "operation_results"
     result_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str | None] = mapped_column(String(64), index=True)
     operation_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.job_id", ondelete="SET NULL"), index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)

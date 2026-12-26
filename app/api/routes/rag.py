@@ -6,6 +6,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field
 
 from app.api.dependencies import ApplicationContainer, get_container
+from app.core.config import settings
 from app.api.schemas.common import ApiModel, ExecutionMetadata
 from app.api.schemas.rag import (
     RAGConversationCreate,
@@ -16,6 +17,7 @@ from app.api.schemas.rag import (
 from app.rag.loaders.document_loader import DocumentLoader
 from app.rag.generation.models import RAGGenerationConfig
 from app.rag_chat.models import RAGChatMessage
+from app.security.auth import Principal, assert_tenant_access, current_principal, tenant_metadata
 
 router = APIRouter(prefix="/api/v1/rag", tags=["rag"])
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -63,12 +65,14 @@ def _conversation(conversation) -> RAGConversationResponse:
 def create_rag_conversation(
     payload: RAGConversationCreate,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     return _conversation(
         container.get_rag_chat().create_conversation(
             title=payload.title,
             provider=payload.provider,
             model=payload.model,
+            metadata=tenant_metadata(principal),
         )
     )
 
@@ -76,16 +80,19 @@ def create_rag_conversation(
 @router.get("/conversations", response_model=list[RAGConversationResponse])
 def list_rag_conversations(
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
-    return [_conversation(item) for item in container.get_rag_chat().list_conversations()]
+    return [_conversation(item) for item in container.get_rag_chat().list_conversations()
+            if (settings.auth_mode.strip().lower() != "jwt" or (item.metadata or {}).get("tenant_id") == principal.tenant_id)]
 
 
 @router.patch("/conversations/{conversation_id}", response_model=RAGConversationResponse)
-def update_rag_conversation(conversation_id: str, payload: dict, container: ApplicationContainer = Depends(get_container)):
+def update_rag_conversation(conversation_id: str, payload: dict, container: ApplicationContainer = Depends(get_container), principal: Principal = Depends(current_principal)):
     service = container.get_rag_chat()
     conversation = service.get_conversation(conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    assert_tenant_access(principal, conversation.metadata)
     if "title" in payload:
         conversation = service.rename_conversation(conversation_id, str(payload["title"]))
     if "model" in payload or "provider" in payload:
@@ -100,10 +107,12 @@ def update_rag_conversation(conversation_id: str, payload: dict, container: Appl
 def get_rag_conversation(
     conversation_id: str,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     conversation = container.get_rag_chat().get_conversation(conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    assert_tenant_access(principal, conversation.metadata)
     return _conversation(conversation)
 
 
@@ -111,11 +120,13 @@ def get_rag_conversation(
 def delete_rag_conversation(
     conversation_id: str,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     chat = container.get_rag_chat()
     conversation = chat.get_conversation(conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    assert_tenant_access(principal, conversation.metadata)
     if conversation.document_id:
         indexer = getattr(container.get_rag_service(), "persistent_indexer", None)
         if indexer is not None:
@@ -127,10 +138,12 @@ def delete_rag_conversation(
 def list_documents(
     conversation_id: str,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     conversation = container.get_rag_chat().get_conversation(conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    assert_tenant_access(principal, conversation.metadata)
     if not conversation.document_id:
         return {"items": [], "total": 0}
     return {"items": [{"document_id": conversation.document_id,
@@ -142,6 +155,7 @@ async def upload_document(
     conversation_id: str,
     file: UploadFile = File(...),
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     extension = Path(file.filename or "").suffix.lower()
     if extension not in SUPPORTED_EXTENSIONS:
@@ -157,6 +171,9 @@ async def upload_document(
 
     service = container.get_rag_chat()
     previous = service.get_conversation(conversation_id)
+    if previous is None:
+        raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    assert_tenant_access(principal, previous.metadata)
     destination = None
     try:
         destination = service.save_uploaded_document(
@@ -204,7 +221,12 @@ def ask_rag(
     payload: RAGMessageRequest,
     request: Request,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
+    conversation = container.get_rag_chat().get_conversation(conversation_id)
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    assert_tenant_access(principal, conversation.metadata)
     try:
         result = container.get_rag_chat().ask(
             conversation_id,
@@ -242,11 +264,13 @@ def stream_rag(
     payload: RAGMessageRequest,
     request: Request,
     container: ApplicationContainer = Depends(get_container),
+    principal: Principal = Depends(current_principal),
 ):
     chat = container.get_rag_chat()
     conversation = chat.get_conversation(conversation_id)
     if conversation is None:
         raise HTTPException(status_code=404, detail="RAG conversation not found.")
+    assert_tenant_access(principal, conversation.metadata)
     if not conversation.document_path:
         raise HTTPException(status_code=400, detail="Conversation does not have an attached document.")
     document_path = Path(conversation.document_path)

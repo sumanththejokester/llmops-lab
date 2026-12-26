@@ -1,0 +1,1 @@
+{"title":"LLMOps API","schemaVersion":39,"version":1,"panels":[{"type":"timeseries","title":"API requests","targets":[{"expr":"sum by (status) (rate(llmops_api_requests_total[5m]))"}],"gridPos":{"h":8,"w":12,"x":0,"y":0}},{"type":"stat","title":"Security denials","targets":[{"expr":"sum(increase(llmops_security_denials_total[10m]))"}],"gridPos":{"h":8,"w":12,"x":12,"y":0}}]}

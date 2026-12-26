@@ -28,6 +28,7 @@ class Job:
     trace_id: str | None = None
     cancellation_requested: bool = False
     correlation_id: str | None = None
+    tenant_id: str | None = None
     events: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -49,6 +50,7 @@ class Job:
             "trace_id": self.trace_id,
             "cancellation_requested": self.cancellation_requested,
             "correlation_id": self.correlation_id,
+            "tenant_id": self.tenant_id,
         }
 
 
@@ -119,6 +121,7 @@ class JobManager:
         function: Callable[..., Any],
         *args,
         correlation_id: str | None = None,
+        tenant_id: str | None = None,
         **kwargs,
     ) -> Job:
         with self._lock:
@@ -129,7 +132,7 @@ class JobManager:
             if active >= self.max_workers + self.max_queue:
                 raise RuntimeError("Job queue capacity is exhausted.")
 
-            job = Job(job_id=str(uuid4()), job_type=job_type, correlation_id=correlation_id)
+            job = Job(job_id=str(uuid4()), job_type=job_type, correlation_id=correlation_id, tenant_id=tenant_id)
             self._jobs[job.job_id] = job
             self._emit(job, "queued")
 

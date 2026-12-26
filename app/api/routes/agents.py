@@ -70,6 +70,8 @@ def run_agent(
         conversation_id=payload.conversation_id,
         **payload.options.model_dump(exclude_none=True),
     )
+    result.metadata = dict(result.metadata or {})
+    result.metadata["tenant_id"] = principal.tenant_id
     response = AgentRunResponse(
         success=result.success,
         output=result.output,
@@ -124,7 +126,7 @@ def submit_agent_job(
 
 
 @router.get("/runs/{run_id}")
-def get_agent_run(run_id: str, request: Request):
+def get_agent_run(run_id: str, request: Request, principal: Principal = Depends(current_principal)):
     result = request.app.state.agent_runs.get(run_id)
     if result is None:
         database = getattr(getattr(request.app.state, "container", None), "database", None)
@@ -132,6 +134,8 @@ def get_agent_run(run_id: str, request: Request):
             from app.persistence.execution_repositories import SqlAgentTrajectoryRepository
             result = SqlAgentTrajectoryRepository(database).get(run_id)
     if result is None:
+        raise HTTPException(status_code=404, detail="Agent run not found.")
+    if principal.auth_type != "development" and (getattr(result, "metadata", None) or result.get("metadata", {}) if isinstance(result, dict) else {}).get("tenant_id") != principal.tenant_id:
         raise HTTPException(status_code=404, detail="Agent run not found.")
     if isinstance(result, dict):
         return result
@@ -144,7 +148,7 @@ def get_agent_run(run_id: str, request: Request):
 
 
 @router.get("/runs/{run_id}/trajectory")
-def get_agent_trajectory(run_id: str, request: Request):
+def get_agent_trajectory(run_id: str, request: Request, principal: Principal = Depends(current_principal)):
     result = request.app.state.agent_runs.get(run_id)
     if result is None:
         database = getattr(getattr(request.app.state, "container", None), "database", None)
@@ -152,6 +156,8 @@ def get_agent_trajectory(run_id: str, request: Request):
             from app.persistence.execution_repositories import SqlAgentTrajectoryRepository
             result = SqlAgentTrajectoryRepository(database).get(run_id)
     if result is None:
+        raise HTTPException(status_code=404, detail="Agent run not found.")
+    if principal.auth_type != "development" and (getattr(result, "metadata", None) or result.get("metadata", {}) if isinstance(result, dict) else {}).get("tenant_id") != principal.tenant_id:
         raise HTTPException(status_code=404, detail="Agent run not found.")
     if isinstance(result, dict):
         return {"run_id": result["run_id"], "trace_id": result.get("trace_id"), "input_text": result.get("input_text"), "final_output": result.get("output"), "success": result.get("success", False), "step_count": len(result.get("steps", [])), "tool_call_count": sum(1 for step in result.get("steps", []) if step.get("tool_name")), "tool_failure_count": sum(1 for step in result.get("steps", []) if step.get("status") == "failed"), "steps": result.get("steps", []), "error": result.get("error")}
@@ -166,13 +172,20 @@ def get_agent_trajectory(run_id: str, request: Request):
 
 
 @router.get("/runs")
-def list_agent_runs(request: Request, limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0)):
+def list_agent_runs(request: Request, limit: int = Query(default=50, ge=1, le=200), offset: int = Query(default=0, ge=0), principal: Principal = Depends(current_principal)):
     database = getattr(getattr(request.app.state, "container", None), "database", None)
     if database is not None:
         from app.persistence.execution_repositories import SqlAgentTrajectoryRepository
-        return SqlAgentTrajectoryRepository(database).list(limit=limit, offset=offset)
-    items = list(request.app.state.agent_runs.values())[offset:offset + limit]
-    return {"items": [{"run_id": item.run_id, "trace_id": item.trace_id, "success": item.success, "output": item.output, "error": item.error} for item in items], "total": len(request.app.state.agent_runs), "limit": limit, "offset": offset}
+        result = SqlAgentTrajectoryRepository(database).list(limit=limit, offset=offset)
+        if principal.auth_type != "development":
+            result["items"] = [item for item in result["items"] if (item.get("metadata") or {}).get("tenant_id") == principal.tenant_id]
+            result["total"] = len(result["items"])
+        return result
+    all_items = list(request.app.state.agent_runs.values())
+    if principal.auth_type != "development":
+        all_items = [item for item in all_items if (item.metadata or {}).get("tenant_id") == principal.tenant_id]
+    items = all_items[offset:offset + limit]
+    return {"items": [{"run_id": item.run_id, "trace_id": item.trace_id, "success": item.success, "output": item.output, "error": item.error} for item in items], "total": len(all_items), "limit": limit, "offset": offset}
 
 
 class AgentEvaluationRequest(ApiModel):

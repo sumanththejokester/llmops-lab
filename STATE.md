@@ -327,3 +327,21 @@ durability and hosted entitlement remain explicitly open or blocked.
 - Added non-root Docker images, isolated Compose deployment, CI workflow, Prometheus/Grafana configuration, PostgreSQL/Qdrant backup helpers and DR runbook.
 - Focused evidence: 19 security/API/tool tests passed in 16.23s with 2 existing warnings; fresh and repeat SQLite Alembic upgrades reached `0008_phase5_identity (head)`.
 - Limitations: full repository-wide tenant audit, real container startup, real restore, hosted CI and isolated Python sandbox remain unverified. Python/browser execution remains disabled.
+
+## Phase 5/6 continuation — 2026-12-26
+- Added fail-closed tenant checks to RAG conversations/documents/messages,
+  local/durable job reads/events/cancellation, agent trajectory reads,
+  observability reads and operation-result reads. Durable operation submissions
+  carry the trusted tenant; `0009_phase5_resource_ownership` adds result ownership.
+- Added `PHASE5_6_ACCEPTANCE.md`, checksum/version/config backup metadata,
+  guarded PostgreSQL restore, Qdrant artifact verification and Grafana
+  provisioning files.
+- Verification: two-tenant SQLite Chat/RAG/job denial plus security/tool/result
+  focus passed `17 passed, 2 warnings in 24.25s`; auth passed `4 passed, 2
+  warnings in 17.13s`; Alembic reached `0009_phase5_resource_ownership (head)`;
+  compileall and diff check passed.
+- Docker commands failed because the Docker Desktop Linux engine pipe was
+  absent. No claims are made for Compose, image builds, real PostgreSQL/Qdrant/
+  Redis isolation, Prometheus scrape, trace export, restore or hosted CI.
+- Next single action: start Docker Desktop's Linux engine and run the isolated
+  matrix in `PHASE5_6_ACCEPTANCE.md`.

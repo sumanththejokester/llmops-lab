@@ -89,11 +89,13 @@ class RAGChatService:
         title: str = "New RAG Chat",
         model: str = settings.default_model,
         provider: str = settings.default_provider,
+        metadata: dict | None = None,
     ) -> RAGChatConversation:
         conversation = RAGChatConversation(
             title=title,
             model=model,
             provider=provider,
+            metadata=dict(metadata or {}),
         )
 
         conversations = self._load_all()

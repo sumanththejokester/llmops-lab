@@ -32,7 +32,8 @@ def test_protected_mode_bootstrap_login_logout_and_api_key(tmp_path):
     object.__setattr__(settings, "job_backend", "local")
     container = ApplicationContainer(database=database)
     try:
-        with TestClient(create_app(container)) as client:
+        app = create_app(container)
+        with TestClient(app) as client:
             assert client.get("/api/v1/models").status_code == 401
             boot = client.post("/api/v1/auth/bootstrap", json={"email": "admin@example.com", "password": "correct horse battery staple", "tenant_name": "Tenant A"})
             assert boot.status_code == 201, boot.text
@@ -80,11 +81,16 @@ def test_protected_chat_is_tenant_scoped(tmp_path):
     Base.metadata.create_all(database.engine)
     original_mode = settings.auth_mode
     original_secret = settings.auth_jwt_secret
+    original_persistence = settings.persistence_backend
+    original_jobs = settings.job_backend
     object.__setattr__(settings, "auth_mode", "jwt")
     object.__setattr__(settings, "auth_jwt_secret", "y" * 48)
+    object.__setattr__(settings, "persistence_backend", "file")
+    object.__setattr__(settings, "job_backend", "local")
     container = ApplicationContainer(database=database)
     try:
-        with TestClient(create_app(container)) as client:
+        app = create_app(container)
+        with TestClient(app) as client:
             boot = client.post("/api/v1/auth/bootstrap", json={"email": "a@example.com", "password": "correct horse battery staple", "tenant_name": "Tenant A"})
             token_a = boot.json()["access_token"]
             created = client.post("/api/v1/chat/conversations", headers={"Authorization": f"Bearer {token_a}"}, json={"title": "private"})
@@ -99,7 +105,33 @@ def test_protected_chat_is_tenant_scoped(tmp_path):
             login = client.post("/api/v1/auth/login", json={"email": "b@example.com", "password": "correct horse battery staple"})
             token_b = login.json()["access_token"]
             assert client.get(f"/api/v1/chat/conversations/{conversation_id}", headers={"Authorization": f"Bearer {token_b}"}).status_code == 404
+
+            rag = client.post(
+                "/api/v1/rag/conversations",
+                headers={"Authorization": f"Bearer {token_a}"},
+                json={"title": "private rag", "provider": "ollama", "model": "qwen3:4b"},
+            )
+            assert rag.status_code == 201, rag.text
+            rag_id = rag.json()["conversation_id"]
+            assert client.get(
+                f"/api/v1/rag/conversations/{rag_id}",
+                headers={"Authorization": f"Bearer {token_b}"},
+            ).status_code == 404
+
+            job = app.state.jobs.submit(
+                "synthetic", lambda: None, tenant_id=boot.json()["tenant_id"]
+            )
+            assert client.get(
+                f"/api/v1/jobs/{job.job_id}",
+                headers={"Authorization": f"Bearer {token_b}"},
+            ).status_code == 404
+            assert client.get(
+                f"/api/v1/jobs/{job.job_id}",
+                headers={"Authorization": f"Bearer {token_a}"},
+            ).status_code == 200
     finally:
         object.__setattr__(settings, "auth_mode", original_mode)
         object.__setattr__(settings, "auth_jwt_secret", original_secret)
+        object.__setattr__(settings, "persistence_backend", original_persistence)
+        object.__setattr__(settings, "job_backend", original_jobs)
         database.close()

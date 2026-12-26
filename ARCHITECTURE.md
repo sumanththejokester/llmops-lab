@@ -399,3 +399,8 @@ reconciliation reports missing or untracked files without deleting them.
 Protected API mode uses PostgreSQL identity records and centralized dependencies. A principal carries user, tenant, role and bounded permissions. New Chat resources carry tenant metadata; protected reads reject missing or mismatched ownership rather than guessing legacy ownership. JWTs are short-lived and revocable; API keys are stored only as hashes. Audit records are operational evidence, not tamper-proof logs.
 
 Optional OpenTelemetry spans and bounded Prometheus metrics complement authoritative application traces without recording prompts, chain-of-thought or raw tool output. Deployment uses non-root images and an isolated Compose project with private backend networking and named volumes. PostgreSQL/Qdrant backups are explicit target-scoped operations; Redis leases are intentionally not restored.
+
+The 2026-12-26 continuation adds trusted tenant propagation for RAG objects,
+jobs and operation results, with fail-closed reads for legacy unowned records.
+Derived-store producers still need complete tenant propagation and real
+multi-service proof; see `PHASE5_6_ACCEPTANCE.md`.

@@ -220,3 +220,4 @@ dashboard and historical-import evidence. Phase 5 has not started.
 - [x] Request hardening, bounded metrics, optional OpenTelemetry, SSRF validation and high-risk tool fail-closed policy.
 - [x] Non-root Docker images, isolated Compose deployment, CI workflow, optional Prometheus/Grafana and backup/DR tooling.
 - [ ] Full resource-wide tenant audit, real container/restore verification, hosted CI and isolated Python sandbox remain unverified.
+\n+The 2026-12-26 Phase 5/6 continuation is conditional. RAG object access and local/durable job ownership now have focused two-tenant SQLite evidence, and operation-result ownership has forward migration 0009. Docker Desktop's Linux engine was unavailable for PostgreSQL/Qdrant/Redis, Compose, observability and restore verification; see PHASE5_6_ACCEPTANCE.md.

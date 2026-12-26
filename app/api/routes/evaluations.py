@@ -11,6 +11,7 @@ from app.evaluation.judge.evaluator import LLMJudgeEvaluator
 from app.evaluation.semantic import EmbeddingSimilarityEvaluator
 from app.evaluation.sentence_transformer import SentenceTransformerProvider
 from app.api.durable_jobs import DurableIdempotencyConflict, DurableJobError
+from app.security.auth import Principal
 
 router = APIRouter(prefix="/api/v1/evaluations", tags=["evaluations"])
 
@@ -77,10 +78,14 @@ def submit_evaluation_job(
     container: ApplicationContainer = Depends(get_container),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    principal = getattr(request.state, "principal", None)
+    job_payload = payload.model_dump()
+    if isinstance(principal, Principal):
+        job_payload["tenant_id"] = principal.tenant_id
     if hasattr(request.app.state.jobs, "submit_operation"):
         try:
             job, duplicate = request.app.state.jobs.submit_operation(
-                "evaluation", payload.model_dump(), correlation_id=getattr(request.state, "request_id", None),
+                "evaluation", job_payload, correlation_id=getattr(request.state, "request_id", None),
                 idempotency_key=idempotency_key, scope="evaluation",
             )
         except DurableIdempotencyConflict as exc:
@@ -118,6 +123,7 @@ def submit_evaluation_job(
                 lambda: request.app.state.jobs.submit(
                     "evaluation", execute,
                     correlation_id=getattr(request.state, "request_id", None),
+                    tenant_id=principal.tenant_id if isinstance(principal, Principal) else None,
                 ).job_id,
             )
             if outcome == "conflict":
@@ -130,6 +136,7 @@ def submit_evaluation_job(
             job = request.app.state.jobs.submit(
                 "evaluation", execute,
                 correlation_id=getattr(request.state, "request_id", None),
+                tenant_id=principal.tenant_id if isinstance(principal, Principal) else None,
             )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

@@ -33,6 +33,7 @@ from app.rag_evaluation.unified_runner import RAGUnifiedEvaluationRunner
 from app.evaluation.calibration.models import CalibrationCase
 from app.evaluation.calibration.runner import JudgeCalibrationRunner
 from app.api.durable_jobs import DurableIdempotencyConflict, DurableJobError
+from app.security.auth import Principal
 
 router = APIRouter(prefix="/api/v1", tags=["operations"])
 
@@ -64,12 +65,18 @@ def _dataset(container: ApplicationContainer, name: str, version: str | None) ->
 
 
 def _submit(request: Request, job_type: str, payload: Any, fn: Callable[[], Any], key: str | None):
+    principal = getattr(request.state, "principal", None)
+    tenant_id = None
+    if isinstance(principal, Principal):
+        tenant_id = principal.tenant_id
+        payload = dict(payload.model_dump())
+        payload["tenant_id"] = tenant_id
     manager = request.app.state.jobs
     if hasattr(manager, "submit_operation"):
         try:
             job, duplicate = manager.submit_operation(
                 job_type,
-                payload.model_dump(),
+                payload,
                 correlation_id=request.state.request_id,
                 idempotency_key=key,
                 scope=job_type,
@@ -83,10 +90,10 @@ def _submit(request: Request, job_type: str, payload: Any, fn: Callable[[], Any]
             response["duplicate"] = True
         return response
     if key:
-        fingerprint = request.app.state.idempotency.fingerprint(payload.model_dump())
+        fingerprint = request.app.state.idempotency.fingerprint(payload)
         try:
             outcome, job_id = request.app.state.idempotency.reserve(
-                key, fingerprint, lambda: manager.submit(job_type, fn, correlation_id=request.state.request_id).job_id
+                key, fingerprint, lambda: manager.submit(job_type, fn, correlation_id=request.state.request_id, tenant_id=tenant_id).job_id
             )
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -96,7 +103,7 @@ def _submit(request: Request, job_type: str, payload: Any, fn: Callable[[], Any]
         return {"job_id": job.job_id, "job_type": job.job_type, "status": job.status, "duplicate": outcome == "duplicate",
                 "request_id": request.state.request_id}
     try:
-        job = manager.submit(job_type, fn, correlation_id=request.state.request_id)
+        job = manager.submit(job_type, fn, correlation_id=request.state.request_id, tenant_id=tenant_id)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"job_id": job.job_id, "job_type": job.job_type, "status": job.status, "request_id": request.state.request_id}

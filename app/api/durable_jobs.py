@@ -83,6 +83,7 @@ class DurableJobManager:
             error=(f"{row.error_classification}: {row.error_message}" if row.error_classification else row.error_message),
             correlation_id=row.correlation_id,
             cancellation_requested=row.cancellation_requested_at is not None,
+            tenant_id=(row.payload or {}).get("tenant_id"),
         )
 
     def _emit(self, session, job_id: str, event_type: str, **payload) -> None:

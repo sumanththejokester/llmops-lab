@@ -4,5 +4,8 @@ $target = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 $response = Invoke-RestMethod -Method Post -Uri "$QdrantUrl/collections/$Collection/snapshots"
 $source = $response.result.name
-Invoke-WebRequest -Uri "$QdrantUrl/collections/$Collection/snapshots/$source" -OutFile (Join-Path $target $source) | Out-Null
-@{collection=$Collection; snapshot=$source; created_at=(Get-Date).ToUniversalTime().ToString('o')} | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $target "$source.manifest.json")
+$snapshotPath = Join-Path $target $source
+Invoke-WebRequest -Uri "$QdrantUrl/collections/$Collection/snapshots/$source" -OutFile $snapshotPath | Out-Null
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $snapshotPath).Hash
+$collectionInfo = Invoke-RestMethod -Method Get -Uri "$QdrantUrl/collections/$Collection"
+@{application_version=$(if ($env:LLMOPS_APPLICATION_VERSION) {$env:LLMOPS_APPLICATION_VERSION} else {'unknown'}); schema_revision=$(if ($env:LLMOPS_SCHEMA_REVISION) {$env:LLMOPS_SCHEMA_REVISION} else {'unknown'}); collection=$Collection; snapshot=$source; sha256=$hash; collection_configuration=$collectionInfo.result.config; created_at=(Get-Date).ToUniversalTime().ToString('o')} | ConvertTo-Json -Depth 20 | Set-Content -Encoding utf8 (Join-Path $target "$source.manifest.json")

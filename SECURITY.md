@@ -7,3 +7,5 @@ Resource ownership is tenant metadata for newly created chat records and must be
 Python and browser tools remain disabled unless a credible isolated backend is configured. The in-process Python helper is not a sandbox. Browser/search integration must use `validate_remote_url`, block private/metadata destinations, bound requests and treat content as untrusted.
 
 Audit rows are append-oriented operational records, not tamper-proof security logs. They exclude passwords, tokens, prompts and raw tool output. OpenTelemetry is optional and metrics use bounded labels only.
+
+See [PHASE5_6_ACCEPTANCE.md](PHASE5_6_ACCEPTANCE.md) for the current authorization matrix. Protected Chat/RAG objects, local jobs and operation-result reads reject guessed or unowned IDs; legacy records are not assigned automatically. Dataset, vector, artifact, MLflow and full worker propagation still require isolated PostgreSQL/Qdrant/Redis verification.

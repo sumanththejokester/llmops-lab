@@ -7,5 +7,9 @@ services:
   grafana:
     image: grafana/grafana:11.3.0
     ports: ["127.0.0.1:3000:3000"]
-    volumes: [phase56-grafana:/var/lib/grafana]
+    volumes:
+      - phase56-grafana:/var/lib/grafana
+      - ./observability/grafana-datasource.yml:/etc/grafana/provisioning/datasources/llmops.yml:ro
+      - ./observability/grafana-dashboard-provider.yml:/etc/grafana/provisioning/dashboards/llmops.yml:ro
+      - ./observability/llmops-dashboard.json:/var/lib/grafana/dashboards/llmops.json:ro
 volumes: {phase56-grafana: {}}

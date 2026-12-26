@@ -501,5 +501,6 @@ it also makes retries idempotent without claiming mid-inference continuation.
 ## Phase 5/6 learning notes
 
 Authentication proves identity; authorization applies least privilege. This implementation uses scrypt password hashes, short-lived signed JWTs with issuer/audience validation and revocation, plus one-time API-key display with stored hashes. Tenant isolation is an object-level invariant: missing ownership fails closed instead of silently assigning legacy data.
+\n+The 2026-12-26 Phase 5/6 continuation is conditional. RAG object access and local/durable job ownership now have focused two-tenant SQLite evidence, and operation-result ownership has forward migration 0009. Docker Desktop's Linux engine was unavailable for PostgreSQL/Qdrant/Redis, Compose, observability and restore verification; see PHASE5_6_ACCEPTANCE.md.
 
 Prompt injection is handled by deterministic tool permissions and bounded schemas, not by trusting model text. In-process `exec` restrictions are not a sandbox; credible isolation needs a non-root, no-network, resource-limited container. OpenTelemetry explains one request across services; Prometheus counters, gauges and histograms describe aggregate operations, and labels must remain bounded. RPO/RTO are targets until measured.

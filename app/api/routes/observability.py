@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.dashboard.data import load_runs, normalize_run
 from app.core.config import settings
+from app.security.auth import Principal, current_principal
 
 router = APIRouter(prefix="/api/v1", tags=["observability"])
 
@@ -11,8 +12,11 @@ def list_runs(
     request: Request,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    principal: Principal = Depends(current_principal),
 ):
     records = _persistent_runs(request) if settings.persistence_backend == "postgresql" else [normalize_run(run) for run in load_runs()]
+    if principal.auth_type != "development":
+        records = [item for item in records if item.get("tenant_id") == principal.tenant_id]
     page = records[offset : offset + limit]
     return {
         "items": page,
@@ -23,19 +27,19 @@ def list_runs(
 
 
 @router.get("/runs/{run_id}")
-def get_run(run_id: str, request: Request):
+def get_run(run_id: str, request: Request, principal: Principal = Depends(current_principal)):
     records = _persistent_runs(request) if settings.persistence_backend == "postgresql" else [normalize_run(run) for run in load_runs()]
     for record in records:
-        if record["run_id"] == run_id:
+        if record["run_id"] == run_id and (principal.auth_type == "development" or record.get("tenant_id") == principal.tenant_id):
             return record
     raise HTTPException(status_code=404, detail=f"Run not found: {run_id}")
 
 
 @router.get("/traces/{trace_id}")
-def get_trace(trace_id: str, request: Request):
+def get_trace(trace_id: str, request: Request, principal: Principal = Depends(current_principal)):
     records = _persistent_runs(request) if settings.persistence_backend == "postgresql" else [normalize_run(run) for run in load_runs()]
     for record in records:
-        if record["trace_id"] == trace_id:
+        if record["trace_id"] == trace_id and (principal.auth_type == "development" or record.get("tenant_id") == principal.tenant_id):
             return {
                 "trace_id": trace_id,
                 "run_id": record["run_id"],

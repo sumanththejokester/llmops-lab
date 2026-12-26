@@ -27,6 +27,7 @@ class SqlOperationResultRepository:
         model = result.get("model") if isinstance(result.get("model"), str) else {}
         row = OperationResultRow(
             result_id=result_id, operation_type=operation_type, job_id=job_id,
+            tenant_id=result.get("tenant_id") or request.get("tenant_id"),
             status="cancelled" if result.get("cancelled") else ("failed" if result.get("error") else "succeeded"),
             dataset_name=result.get("dataset_name") or request.get("dataset_name"),
             dataset_version=result.get("dataset_version") or request.get("dataset_version"),
@@ -163,4 +164,4 @@ def _case_rows(session, result_id):
 
 
 def _aggregate_dict(row, cases):
-    return {"result_id": row.result_id, "operation_type": row.operation_type, "job_id": row.job_id, "status": row.status, "dataset_name": row.dataset_name, "dataset_version": row.dataset_version, "dataset_hash": row.dataset_hash, "target_provider": row.target_provider, "target_model": row.target_model, "judge_provider": row.judge_provider, "judge_model": row.judge_model, "attacker_provider": row.attacker_provider, "attacker_model": row.attacker_model, "config_fingerprint": row.config_fingerprint, "trace_id": row.trace_id, "metrics": row.metrics, "failure_classification": row.failure_classification, "result": row.result_json, "cases": cases, "started_at": row.started_at.isoformat(), "ended_at": row.ended_at.isoformat() if row.ended_at else None}
+    return {"result_id": row.result_id, "tenant_id": row.tenant_id, "operation_type": row.operation_type, "job_id": row.job_id, "status": row.status, "dataset_name": row.dataset_name, "dataset_version": row.dataset_version, "dataset_hash": row.dataset_hash, "target_provider": row.target_provider, "target_model": row.target_model, "judge_provider": row.judge_provider, "judge_model": row.judge_model, "attacker_provider": row.attacker_provider, "attacker_model": row.attacker_model, "config_fingerprint": row.config_fingerprint, "trace_id": row.trace_id, "metrics": row.metrics, "failure_classification": row.failure_classification, "result": row.result_json, "cases": cases, "started_at": row.started_at.isoformat(), "ended_at": row.ended_at.isoformat() if row.ended_at else None}
